@@ -102,6 +102,10 @@ function Ruang({ juri, aktifId, mood }: { juri: Juri[]; aktifId: string | null; 
   );
 }
 
+// bacaJuknis falls back to default criteria when it reads none (e.g. decimal weights); only claim "from the guide" when they are in it
+const dariJuknis = (juknis: Juknis, teks: string) =>
+  /\d\s*%/.test(teks) && juknis.kriteria.every((k) => teks.toLowerCase().includes(k.nama.toLowerCase()));
+
 function LabelSimulasi() {
   return (
     <div className="banner sj-jujur" role="note">
@@ -360,7 +364,7 @@ function Kriteria({ juknis }: { juknis: Juknis }) {
 }
 
 function PanelJuri({ draf, juknis, panel, ke, acak, mulai }: { draf: Draf; juknis: Juknis; panel: Panel; ke: (l: Langkah) => void; acak: () => void; mulai: (lewati: boolean) => void }) {
-  const resmi = juknis.kriteria !== undefined && /\d\s*%/.test(draf.juknisTeks);
+  const resmi = dariJuknis(juknis, draf.juknisTeks);
   return (
     <section className="view sj-panel-view">
       <button type="button" className="back" onClick={() => ke("siapkan")}><Ikon nama="left" />Juknis</button>
@@ -459,7 +463,7 @@ function Hasil({ sesi, ke, ulang }: { sesi: Sesi; ke: (l: Langkah) => void; ulan
   const ev: Evaluasi = useMemo(() => evaluasiKarya({ teks: sesi.karya ?? "", kriteria: sesi.juknis.kriteria, juknis: sesi.juknisTeks ?? "" }), [sesi]);
   const r = useMemo(() => (sesi.dilewati ? null : ringkas(sesi)), [sesi]);
   const demo = contohDari(sesi.contohId, sesi.karya ?? "");
-  const resmi = /\d\s*%/.test(sesi.juknisTeks ?? "");
+  const resmi = dariJuknis(sesi.juknis, sesi.juknisTeks ?? "");
   const lolos = ev.total >= 70;
   return (
     <section className="view sj-hasil">
