@@ -18,7 +18,7 @@ export default defineConfig({
           name: "unit",
           environment: "jsdom",
           include: ["tests/unit/**/*.test.{ts,tsx}"],
-          setupFiles: ["tests/unit/setup.ts"],
+          setupFiles: ["tests/unit/jam.ts", "tests/unit/setup.ts"],
         },
       },
       {
@@ -28,6 +28,7 @@ export default defineConfig({
           name: "prototype",
           environment: "node",
           include: ["tests/unit/prototype/**/*.test.mjs"],
+          setupFiles: ["tests/unit/jam.ts"],
         },
       },
       {

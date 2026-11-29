@@ -98,7 +98,10 @@ export function lengkapiPeta(b, cari, usul, { hariIni, tambahHari }, denganConto
     let langkah = u.langkah.map((s) => ({ ...s }));
     const contoh = denganContoh && id === SLOT_AWAL[0]; /* app: salinan akun tidak pernah diisi kemajuan contoh */
     if (contoh) {
-      langkah = langkah.map((s, i) => (i <= 3 ? { ...s, tanggal: tambahHari(hariIni, -3 * (4 - i) + 2), selesai: i < 3 } : s));
+      /* App: the example progress is relative to today whatever the poster's deadline is. A plan shortened to
+         three steps (deadline near or past) keeps its last step open and late, instead of all steps done. */
+      const telat = Math.min(3, langkah.length - 1);
+      langkah = langkah.map((s, i) => (i <= telat ? { ...s, tanggal: tambahHari(hariIni, -3 * (telat + 1 - i) + 2), selesai: i < telat } : s));
     }
     peta = { ...peta, [id]: { langkah, disetujui: contoh, peringatan: u.peringatan || null } };
   }

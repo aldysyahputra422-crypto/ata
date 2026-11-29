@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./jam";
 import sharp from "sharp";
 import { progresAkun } from "./akun";
 
@@ -126,7 +126,7 @@ test.describe("hari ini", () => {
   });
 
   test("page left open across midnight: completion date, XP and streak use the new day and survive a reload", async ({ page }) => {
-    await page.clock.install({ time: new Date(2026, 10, 21, 23, 58) });
+    await page.clock.setSystemTime(new Date(2026, 10, 21, 23, 58));
     await me(page, out);
     await open(page);
     const selesaiPada = () =>
@@ -248,7 +248,7 @@ test.describe("hari ini, account", () => {
   });
 
   test("the date in the header is the account's day, not the device clock's", async ({ page }) => {
-    await page.clock.install({ time: new Date(2026, 10, 21, 23, 58) });
+    await page.clock.setSystemTime(new Date(2026, 10, 21, 23, 58));
     await me(page, free);
     await progresAkun(page, { today: () => "2026-11-22" }); // the account's timezone is already on the next day
     await open(page);
@@ -345,7 +345,7 @@ test.describe("hari ini, account", () => {
     await me(page, out);
     await page.reload();
     await expect(page.locator(".hari-grid")).toBeVisible();
-    await expect(page.locator(".tugas-daftar")).not.toContainText("Langkah akun");
+    await expect(page.locator(".hari-grid")).not.toContainText("Langkah akun"); // the task list itself is gone once every device task is done
     expect(await xp(page).innerText()).toBe(xpLokal);
     expect(await page.evaluate(() => localStorage.getItem("ata-bersama"))).toBe(lokal);
     expect(await store(page)).toBe("{}");

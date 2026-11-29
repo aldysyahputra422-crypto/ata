@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, saatUji, test, type Page } from "./jam";
 
 // FR-AUTH-07: guardian consent for accounts under 18. The account API is stubbed and, like the server, owns the
 // decision: onboarding and AI permissions answer 403 until the guardian has confirmed from their own link.
@@ -8,7 +8,7 @@ const base = { slot_limits: { free: 1, pro: 3 }, config: { google: true, payment
 const plan = { plan: "free", status: "free", sources: [], features };
 const signedIn = { ...base, signed_in: true, plan, user: { id: "u1", email: "raka@example.com", display_name: "Raka Pratama", role: "user" } };
 const KATEGORI = ["profil", "akademik", "lomba", "tugas", "progres", "evaluasi", "ingatan", "dokumen"];
-const TAHUN_ANAK = new Date().getFullYear() - 16;
+const TAHUN_ANAK = saatUji().getFullYear() - 16;
 const LAHIR_ANAK = `${TAHUN_ANAK}-05-01`;
 const LAHIR_DEWASA = `${TAHUN_ANAK - 10}-05-01`;
 const TOKEN = "t".repeat(43);

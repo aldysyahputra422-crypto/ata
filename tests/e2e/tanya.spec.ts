@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./jam";
 
 // Tanya Ata (FR-CCH-01, FR-CCH-06, FR-CCH-07, FR-BYOK-01, FR-BYOK-03). The Tanya Ata API is stubbed: no AI provider is
 // called. The stub mirrors the server's contract: status, a prompt for Mode Tanpa Key, and a server-sent event stream.

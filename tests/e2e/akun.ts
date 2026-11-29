@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { saatUji } from "./jam";
 
 // A stand-in for the account's progress API (FR-PRG-03): GET /api/v1/progress and PUT /api/v1/tasks/{key}/{step}.
 // Like the server, it owns task status and XP; the page only sends { status }.
@@ -6,7 +7,7 @@ export type Kirim = { key: string; step: string; body: Record<string, unknown> }
 const STATUS = { todo: "belum", doing: "dikerjakan", done: "selesai" } as const;
 type Status = keyof typeof STATUS;
 const iso = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-const lusa = (n: number) => { const d = new Date(); d.setDate(d.getDate() + n); return iso(d); };
+const lusa = (n: number) => { const d = saatUji(); d.setDate(d.getDate() + n); return iso(d); };
 
 export const peta = (langkah = 3, disetujui = true) => ({
   disetujui,
@@ -18,7 +19,7 @@ export async function progresAkun(page: Page, opts: { slot?: string[]; limit?: n
   const rencana = Object.fromEntries(slot.map((k) => [k, peta()]));
   const status = new Map<string, { status: Status; pada: string }>();
   const sent: Kirim[] = [];
-  const today = () => opts.today?.() ?? iso(new Date());
+  const today = () => opts.today?.() ?? iso(saatUji());
   const summary = () => {
     const done = [...status.values()].filter((s) => s.status === "done");
     const tuntas = slot.filter((k) => rencana[k].langkah.every((l) => status.get(k + "/" + l.id)?.status === "done")).length;

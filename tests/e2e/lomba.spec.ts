@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./jam";
 import { progresAkun } from "./akun";
 
 // M1 Lomba (K-03, K-23, FR-RDM-03): the prototype's five screens inside the app shell. Signed out, data lives on the
@@ -271,7 +271,7 @@ test.describe("lomba: Radar queue and the account's day", () => {
     test.use({ timezoneId: "Pacific/Kiritimati" });
 
     test("signed in: a competition closing today on the account's day is offered", async ({ page }) => {
-      await page.clock.install({ time: SAAT });
+      await page.clock.setSystemTime(SAAT);
       await stub(page, free, { timezone: "Asia/Jakarta" });
       await open(page);
       await expect(page.locator('#views[data-akun="akun"]')).toBeVisible();
@@ -280,7 +280,7 @@ test.describe("lomba: Radar queue and the account's day", () => {
     });
 
     test("signed out: the device's day is used, so the competition is closed and not offered", async ({ page }) => {
-      await page.clock.install({ time: SAAT });
+      await page.clock.setSystemTime(SAAT);
       await stub(page, out);
       await open(page);
       await expect(page.locator('#views[data-akun="lokal"]')).toBeVisible();
@@ -295,7 +295,7 @@ test.describe("lomba: Radar queue and the account's day", () => {
 
     test("signed in: a deadline passed on the account's day is not offered, whatever the device's day", async ({ page }) => {
       // the 24th at 09:00 in Los Angeles; the 25th at 00:00 in Jakarta
-      await page.clock.install({ time: new Date("2026-11-24T17:00:00Z") });
+      await page.clock.setSystemTime(new Date("2026-11-24T17:00:00Z"));
       // an account whose day is still the 24th is offered it ...
       await stub(page, free, { timezone: "America/Los_Angeles" });
       await open(page);
@@ -315,7 +315,7 @@ test.describe("lomba: Radar queue and the account's day", () => {
     test.use({ timezoneId: "Asia/Jakarta" });
 
     test("a tab left open past the account's midnight drops the competition that closed", async ({ page }) => {
-      await page.clock.install({ time: new Date("2026-11-24T16:58:00Z") }); // 23:58 on the 24th
+      await page.clock.setSystemTime(new Date("2026-11-24T16:58:00Z")); // 23:58 on the 24th
       await stub(page, free, { timezone: "Asia/Jakarta" });
       await open(page);
       await expect(page.locator('#views[data-akun="akun"]')).toBeVisible();

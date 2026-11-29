@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, saatUji, test, type Page } from "./jam";
 import { progresAkun } from "./akun";
 
 // M1 Progres (FR-PRG-01, FR-PRG-03). Signed in, every number is the account's (stubbed in ./akun); signed out, the
@@ -172,7 +172,7 @@ test.describe("progres", () => {
         if (info.project.name === "mobile") await page.setViewportSize({ width: 390, height: 844 });
         await me(page, akun);
         const { status } = await progresAkun(page);
-        status.set("interval-2027/s1", { status: "done", pada: new Date().toLocaleDateString("sv") });
+        status.set("interval-2027/s1", { status: "done", pada: saatUji().toLocaleDateString("sv") });
         await open(page, `?tema=${tema}`);
         expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
