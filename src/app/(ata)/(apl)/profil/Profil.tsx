@@ -117,9 +117,15 @@ export function Profil() {
     const [p, i, w] = await Promise.all([bacaProfil(), bacaIzin(), bacaPersetujuan()]);
     if ([p, i, w].some((r) => !r.ok && r.status === 401)) return setMuatan({ status: "keluar" });
     // a date the guardian confirmed must not be undone by the draft that predates it
-    if (p.ok && p.data.profile.birth_date !== profil.birth_date) {
-      const lahir = p.data.profile.birth_date ?? "";
-      setF((d) => (d ? { ...d, birth_date: lahir } : d));
+    // and a field this form has not touched follows the server's copy: the save that comes next carries the
+    // new version, so it must not write back what another device has since changed
+    if (p.ok && p.data.profile.updated_at !== profil.updated_at) {
+      const lama = keIsian(profil);
+      const baru = keIsian(p.data.profile);
+      const sama = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+      setF((d) => (d ? (Object.fromEntries((Object.keys(baru) as (keyof Isian)[]).map((k) => [
+        k, k === "birth_date" ? (sama(baru[k], lama[k]) ? d[k] : baru[k]) : sama(d[k], lama[k]) ? baru[k] : d[k],
+      ])) as Isian) : d));
     }
     setMuatan((m) => (m.status === "siap" ? {
       ...m, profil: p.ok ? p.data.profile : m.profil, izin: i.ok ? i.data.categories : null, wali: w.ok ? w.data.consent : null,

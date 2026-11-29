@@ -82,6 +82,7 @@ async function akun(page: Page, opts: { status?: Status; kirimEmail?: boolean; s
     s.kirim.push({ url: "complete", body: null });
     if (s.status !== "verified" && !s.dewasa) return route.fulfill(butuhWali);
     profil.onboarding_done = true;
+    naik(); // like the server: finishing is a change of the profile
     return route.fulfill({ json: { done: true } });
   });
   await page.route("**/api/v1/permissions", (route) => {
@@ -208,6 +209,21 @@ test.describe("kenalan: an account under 18 needs its guardian", () => {
     await expect(page.getByRole("heading", { name: /Selesai, Raka/ })).toBeVisible();
     expect(s.kirim.filter((k) => k.url === "complete")).toHaveLength(1);
     expect(s.kirim.filter((k) => k.url === "profile" && (k.body as { birth_date?: string }).birth_date === LAHIR_ANAK)).toEqual([]);
+  });
+
+  test("the first edit right after finishing is saved: finishing gave the profile a new version and the screen reads it", async ({ page }) => {
+    const s = await akun(page, { hampir: true, status: "verified" });
+    await page.goto("/kenalan");
+    await page.getByRole("radio", { name: "5–7 jam" }).click();
+    await page.getByRole("button", { name: "Selesai" }).click();
+    await expect(page.getByRole("heading", { name: /Selesai, Raka/ })).toBeVisible();
+    await page.locator("#ulangOnboard").click();
+    await page.locator("#jawab").fill("Raka B");
+    await page.getByRole("button", { name: "Lanjut" }).click();
+    await expect(page.getByText(/^Langkah 2 dari/)).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Selesai, Raka/ })).toHaveCount(0);
+    expect(s.kirim.filter((k) => k.url === "profile-basi")).toEqual([]);
+    expect(s.kirim.filter((k) => k.url === "profile").at(-1)?.body).toMatchObject({ display_name: "Raka B" });
   });
 
   test("a form filled before the guardian confirmed cannot save the old date: the server refuses it and the screen starts again from the server", async ({ page }) => {
@@ -405,6 +421,27 @@ test.describe("profil: AI permissions of an account under 18", () => {
     await expect(page.locator("#hapusKosong")).toBeVisible();
     expect(s.kirim.filter((k) => k.url.startsWith("hapus-")).map((k) => k.url)).toEqual(["hapus-minta", "hapus-batal"]);
     expect(galat).toEqual([]);
+  });
+
+  test("Profil: after a deletion request, fields changed on another device are shown as saved there and are not written back", async ({ page }) => {
+    const s = await akun(page, { selesai: false, status: "declined" });
+    await page.goto("/profil");
+    await expect(page.locator("#p-institution")).toHaveValue("SMAN 1");
+    await page.locator("#p-major").fill("IPA");
+    // another device saves a new school; this page still shows the old one
+    await page.evaluate(async () => {
+      const lama = await (await fetch("/api/v1/profile")).json();
+      await fetch("/api/v1/profile", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ institution: "SMAN 9", if_updated_at: lama.profile.updated_at }) });
+    });
+    await page.locator("#mintaHapus").click();
+    await expect(page.locator('#daftarHapus li[data-oleh="student"]')).toBeVisible();
+    // the untouched field follows the server; the one being typed stays
+    await expect(page.locator("#p-institution")).toHaveValue("SMAN 9");
+    await expect(page.locator("#p-major")).toHaveValue("IPA");
+    await page.locator("#simpanProfil").click();
+    await expect(page.getByText("Profil tersimpan di akunmu.")).toBeVisible();
+    expect(s.kirim.filter((k) => k.url === "profile").at(-1)?.body).toEqual({ major: "IPA" });
+    expect(s.kirim.filter((k) => k.url === "profile-basi")).toEqual([]);
   });
 
   test("a guardian's refusal is shown with what happens to the data, and the correction limit is said", async ({ page }) => {

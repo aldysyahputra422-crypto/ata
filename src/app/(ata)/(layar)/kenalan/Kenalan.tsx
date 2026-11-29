@@ -112,6 +112,15 @@ export function Kenalan() {
     );
   }
 
+  // finishing changes the profile on the server, so the version an edit made right after it must carry is read again
+  const selesaikan = async () => {
+    const r = await selesaikanOnboarding();
+    if (r.ok) {
+      const p = await bacaProfil();
+      if (p.ok) versi.current = p.data.profile.updated_at;
+    }
+    return r;
+  };
   const bukaWali = async (): Promise<string | null> => {
     const r = await bacaPersetujuan();
     if (!r.ok) return r.status === 401 ? (setMuatan({ status: "keluar" }), null) : r.pesan;
@@ -126,7 +135,7 @@ export function Kenalan() {
       jamTersimpan.current = profil.data.profile.weekly_hours;
       setWali(null);
       // only a student who had already reached the end is finished here; otherwise the questions go on
-      const tutup = profil.data.profile.onboarding_done ? null : waliDariAkhir.current ? await selesaikanOnboarding() : undefined;
+      const tutup = profil.data.profile.onboarding_done ? null : waliDariAkhir.current ? await selesaikan() : undefined;
       if (tutup === undefined || (tutup && !tutup.ok)) setI(langkahAwal(awal));
       else setSelesai(true);
       requestAnimationFrame(() => judul.current?.focus());
@@ -143,7 +152,7 @@ export function Kenalan() {
       kunci.current = true;
       setSibuk(true);
       setGalat(null);
-      const r = await selesaikanOnboarding();
+      const r = await selesaikan();
       kunci.current = false;
       setSibuk(false);
       if (!r.ok) return r.status === 403 ? void (await bukaWali()) : setGalat(r.pesan);
@@ -199,7 +208,7 @@ export function Kenalan() {
       await muat();
       return setGalat(simpan.pesan);
     }
-    const tutup = simpan && !simpan.ok ? simpan : akhir ? await selesaikanOnboarding() : null;
+    const tutup = simpan && !simpan.ok ? simpan : akhir ? await selesaikan() : null;
     // 403: the server wants verified guardian consent first (FR-AUTH-07). A birth date correction towards
     // adult is refused too: it is asked for in the guardian step, where the guardian confirms it by email.
     const keWali = tutup && !tutup.ok && (tutup.status === 403 || tutup.kode === "guardian_verification_required");
