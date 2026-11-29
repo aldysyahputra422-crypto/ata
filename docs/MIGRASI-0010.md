@@ -18,7 +18,7 @@ Berkas: `supabase/migrations/0010_guardian_hardening.sql`. Rollback: `supabase/r
 | `create_guardian_consent_request` | Aturan "hanya wali yang meminta hapus yang bisa diminta lagi" membaca tabel baru |
 | `export_account_data` | Memuat `account_deletion_requests`; hash tautan penghapusan tidak ikut |
 | Fungsi baru | `record_account_deletion_request` (internal), `guardian_account_deletion` (service role, dengan token), `request_account_deletion` dan `cancel_account_deletion_request` (akun sendiri) |
-| `age_status` + tabel `timezone_names` | `age_status` (0008) membaca `pg_catalog.pg_timezone_names` pada setiap panggilan. 0010 menyalin nama zona sekali ke `timezone_names` (RLS aktif, tanpa hak untuk peran mana pun) dan `age_status` memeriksa tabel itu dulu. Nama yang tidak ada di tabel masih dicek ke katalog; yang bukan nama zona tetap jatuh ke `Asia/Jakarta`. Tanda tangan dan hak akses fungsi tidak berubah |
+| `age_status` + tabel `timezone_names` | `age_status` (0008) membaca `pg_catalog.pg_timezone_names` pada setiap panggilan. 0010 menyalin nama zona sekali ke `timezone_names` (RLS aktif dengan kebijakan `timezone_names_no_access` yang menolak semua, tanpa hak untuk peran mana pun) dan `age_status` memeriksa tabel itu dulu. Nama yang tidak ada di tabel masih dicek ke katalog; yang bukan nama zona tetap jatuh ke `Asia/Jakarta`. Tanda tangan dan hak akses fungsi tidak berubah |
 | Fungsi dihapus | `purge_guardian_requested_deletions()`: tidak ada lagi kode yang menghapus akun atas permintaan wali |
 
 ## Dampak pada data yang sudah ada

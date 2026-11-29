@@ -642,6 +642,8 @@ describe("0010 age_status: same answers as 0008, without reading the timezone ca
   });
 
   it("is a table no role can read or write; only the database's own functions use it", async () => {
+    const policies = (await pg.query<{ policyname: string; cmd: string; qual: string; with_check: string }>("select policyname, cmd, qual, with_check from pg_policies where schemaname = 'public' and tablename = 'timezone_names'")).rows;
+    expect(policies).toEqual([{ policyname: "timezone_names_no_access", cmd: "ALL", qual: "false", with_check: "false" }]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       await pg.exec(`set role ${role}`);
       await expect(pg.query("select 1 from public.timezone_names limit 1")).rejects.toThrow(/permission denied/);

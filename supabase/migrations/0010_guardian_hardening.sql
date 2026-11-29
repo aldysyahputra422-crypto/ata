@@ -15,6 +15,8 @@
 create table public.timezone_names (name text primary key);
 alter table public.timezone_names enable row level security;
 revoke all on public.timezone_names from public, anon, authenticated, service_role;
+-- stated rather than left to the default: no row is visible or writable through any role's policy
+create policy timezone_names_no_access on public.timezone_names for all using (false) with check (false);
 insert into public.timezone_names (name) select name from pg_catalog.pg_timezone_names;
 
 -- Same answers as 0008's age_status. A name in the table is taken as valid without reading the catalog; any
