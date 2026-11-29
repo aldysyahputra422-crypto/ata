@@ -31,7 +31,16 @@ const superuser = () => db.exec("reset role");
 const server = async () => { await db.exec("reset role"); await db.exec("set role service_role"); };
 type Result = Record<string, unknown> & { error?: string };
 const call = async (sql: string, params: unknown[] = []) => (await db.query<{ r: Result }>(`select ${sql} as r`, params)).rows[0].r;
-const patch = (value: unknown) => call("public.update_profile($1::jsonb)", [JSON.stringify(value)]);
+/** update_profile exactly as sent. */
+const rawPatch = (value: unknown) => call("public.update_profile($1::jsonb)", [JSON.stringify(value)]);
+/** update_profile the way the screens call it: a birth date goes with the profile version that was last read (0010). */
+const patch = async (value: unknown) => {
+  if (value && typeof value === "object" && "birth_date" in value && !("if_updated_at" in value)) {
+    const seen = (await db.query<{ v: string }>("select to_jsonb(updated_at) #>> '{}' as v from public.profiles where user_id = auth.uid()")).rows[0]?.v;
+    return rawPatch({ ...value, if_updated_at: seen });
+  }
+  return rawPatch(value);
+};
 const allow = (category: string, allowed = true) => call("public.set_ai_permission($1, $2)", [category, allowed]);
 const gate = (category: string) => call("public.can_process_ai($1)", [category]);
 const profile = (birth_date: string) => ({ display_name: "Raka", jenjang: "SMA/SMK", birth_date });
@@ -95,7 +104,7 @@ describe("0008 guardian consent and the AI gate (FR-AUTH-07)", () => {
   beforeEach(async () => {
     await superuser();
     await db.exec(`
-      delete from public.guardian_consents; delete from public.birth_date_corrections; delete from public.profiles; delete from public.ai_permissions; delete from public.audit_log;
+      delete from public.account_deletion_requests; delete from public.guardian_consents; delete from public.birth_date_corrections; delete from public.profiles; delete from public.ai_permissions; delete from public.audit_log;
       insert into public.profiles (user_id) select id from auth.users;
       insert into public.ai_permissions (user_id) select id from auth.users;
     `);
@@ -219,7 +228,8 @@ describe("0008 guardian consent and the AI gate (FR-AUTH-07)", () => {
         `public.confirm_birth_date_correction('${sha("t")}', true, 'Bu Sari')`,
         `public.record_birth_date_correction_delivery(gen_random_uuid(), true)`,
         `public.set_birth_date_by_operator('${a}', '${ADULT}', 'manual check')`,
-        `public.purge_guardian_requested_deletions()`,
+        `public.guardian_account_deletion('${sha("t")}')`,
+        `public.record_account_deletion_request('${a}', 'student', null, null)`,
         `public.apply_age_change('${a}', 'adult')`,
         `public.account_age('${a}')`,
         `public.reset_ai_permissions('${a}', 'x')`,
@@ -608,38 +618,29 @@ describe("0008 guardian consent and the AI gate (FR-AUTH-07)", () => {
       await request(a, "tok-2");
       expect(await confirm("tok-2", false)).toEqual({ status: "declined" });
       await as(a);
-      expect(await call("public.guardian_consent_status()")).toMatchObject({ status: "declined", account_state: "pending", deletion_due_at: null });
+      expect(await call("public.guardian_consent_status()")).toMatchObject({ status: "declined", account_state: "pending", deletion_requests: [] });
       expect(await gate("tugas")).toEqual({ allowed: false, reason: "guardian_consent_required" });
       expect(await call("public.complete_onboarding()")).toEqual({ error: "guardian_consent_required" });
-      await server();
-      expect(await call("public.purge_guardian_requested_deletions()")).toEqual({ deleted: 0 });
       await superuser();
       expect((await db.query("select count(*)::int as n from public.profiles")).rows).toEqual([{ n: 2 }]);
     });
 
-    it("deletes the account only on the guardian's request, after the notice period, with an audit trail", async () => {
+    it("records the guardian's deletion request with the refusal: traceable, without a date, deleting nothing", async () => {
       await patch(profile(MINOR));
       await request(a, "tok-1");
       await server();
       expect(await call("public.confirm_guardian_consent($1, false, null, null, true)", [sha("tok-1")])).toEqual({ status: "declined", deletion_requested: true });
       await as(a);
       const status = await call("public.guardian_consent_status()");
-      expect(status).toMatchObject({ status: "declined", account_state: "pending" });
-      expect(new Date(status.deletion_due_at as string).getTime() - Date.now()).toBeGreaterThan(6.9 * 86400e3);
-      await server();
-      expect(await call("public.purge_guardian_requested_deletions()")).toEqual({ deleted: 0 }); // notice period not over
+      expect(status).toMatchObject({ status: "declined", account_state: "pending", deletion_requests: [{ requested_by: "guardian", status: "recorded" }] });
+      expect(status).not.toHaveProperty("deletion_due_at");
       await superuser();
-      await db.exec("update public.guardian_consents set deletion_due_at = now() - interval '1 second' where deletion_requested_at is not null");
-      await server();
-      expect(await call("public.purge_guardian_requested_deletions()")).toEqual({ deleted: 1 });
-      await superuser();
-      expect((await db.query("select user_id from public.profiles")).rows).toEqual([{ user_id: b }]);
-      expect((await db.query("select count(*)::int as n from public.guardian_consents")).rows).toEqual([{ n: 0 }]);
-      const { rows } = await db.query<{ action: string }>("select action, actor_id, meta from public.audit_log where action like '%delet%' order by action");
-      expect(rows.map((r) => r.action)).toEqual(["account_deleted", "guardian_deletion_requested", "guardian_requested_deletion_done"]);
-      expect(JSON.stringify(rows)).not.toContain(a);
-      await db.query("insert into auth.users (id) values ($1)", [a]);
-      await db.query("insert into auth.sessions values ($1, $2, null)", [sessions[a], a]);
+      // no function is left that deletes on a guardian's request, and nothing was scheduled or removed
+      expect((await db.query("select count(*)::int as n from pg_proc where proname = 'purge_guardian_requested_deletions'")).rows).toEqual([{ n: 0 }]);
+      expect((await db.query("select count(*)::int as n, count(deletion_due_at)::int as due from public.guardian_consents")).rows).toEqual([{ n: 1, due: 0 }]);
+      expect((await db.query("select count(*)::int as n from public.profiles")).rows).toEqual([{ n: 2 }]);
+      const { rows } = await db.query<{ action: string; meta: unknown }>("select action, meta from public.audit_log where action like '%delet%'");
+      expect(rows).toEqual([{ action: "account_deletion_requested", meta: { by: "guardian", scheduled: false } }]);
     });
 
     it("does not let a timezone change bring the 18th birthday forward, alone or with a new date", async () => {
@@ -703,47 +704,33 @@ describe("0008 guardian consent and the AI gate (FR-AUTH-07)", () => {
       expect(await correction(a, ADULT, "kor-2")).toMatchObject({ id: expect.any(String) });
     });
 
-    it("lets only the guardian who asked for deletion be asked again, and shows the earliest deadline", async () => {
+    it("lets only the guardian who asked for deletion be asked again, and keeps one open request", async () => {
       await patch(profile(MINOR));
       await request(a, "tok-1");
       await server();
       await call("public.confirm_guardian_consent($1, false, null, null, true)", [sha("tok-1")]);
       expect(await request(a, "tok-x", true, "lain@contoh.id")).toEqual({ error: "guardian_mismatch" });
-      await superuser();
-      await db.exec("update public.guardian_consents set deletion_due_at = now() + interval '2 days' where deletion_requested_at is not null");
       await request(a, "tok-2");
       await as(a);
-      const waiting = await call("public.guardian_consent_status()");
-      expect(waiting.status).toBe("pending");
-      const first = new Date(waiting.deletion_due_at as string).getTime();
-      expect(first - Date.now()).toBeLessThan(2.1 * 86400e3);
+      expect(await call("public.guardian_consent_status()")).toMatchObject({ status: "pending", deletion_requests: [{ requested_by: "guardian", status: "recorded" }] });
       await server();
       await call("public.confirm_guardian_consent($1, false, null, null, true)", [sha("tok-2")]);
-      await as(a);
-      expect(new Date((await call("public.guardian_consent_status()")).deletion_due_at as string).getTime()).toBe(first);
+      await superuser();
+      expect((await db.query("select count(*)::int as n from public.account_deletion_requests")).rows).toEqual([{ n: 1 }]);
     });
 
-    it("drops the deletion request when the guardian later consents, and spares an account that turned 18", async () => {
+    it("drops the deletion request when the guardian later consents", async () => {
       await patch(profile(MINOR));
       await request(a, "tok-1");
       await server();
       await call("public.confirm_guardian_consent($1, false, null, null, true)", [sha("tok-1")]);
       await request(a, "tok-2");
       expect(await confirm("tok-2")).toEqual({ status: "verified" });
-      await as(b);
-      await patch(profile(born(18, 1)));
-      await request(b, "tok-b");
-      await server();
-      await call("public.confirm_guardian_consent($1, false, null, null, true)", [sha("tok-b")]);
       await superuser();
-      await db.exec("update public.guardian_consents set deletion_due_at = now() - interval '1 second' where deletion_requested_at is not null");
-      await db.query("update public.profiles set birth_date = $2 where user_id = $1", [b, born(18)]);
-      await server();
-      expect(await call("public.purge_guardian_requested_deletions()")).toEqual({ deleted: 0 });
-      await superuser();
-      expect((await db.query("select count(*)::int as n from public.audit_log where action = 'guardian_deletion_cancelled'")).rows).toEqual([{ n: 1 }]);
+      expect((await db.query("select status, cancelled_by from public.account_deletion_requests")).rows).toEqual([{ status: "cancelled", cancelled_by: "guardian" }]);
+      expect((await db.query("select count(*)::int as n from public.audit_log where action = 'account_deletion_request_cancelled'")).rows).toEqual([{ n: 1 }]);
       await as(a);
-      expect(await call("public.guardian_consent_status()")).toMatchObject({ status: "verified", account_state: "granted", deletion_due_at: null });
+      expect(await call("public.guardian_consent_status()")).toMatchObject({ status: "verified", account_state: "granted", deletion_requests: [] });
     });
   });
 

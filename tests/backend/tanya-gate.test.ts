@@ -64,7 +64,10 @@ function born(years: number) {
   return d.toISOString().slice(0, 10);
 }
 const profile = (birth_date: string) => ({ display_name: "Raka", jenjang: "SMA/SMK", birth_date });
-const patch = (value: unknown) => call("public.update_profile($1::jsonb)", [JSON.stringify(value)]);
+// 0010: a birth date is saved with the profile version that was last read, the way the screens send it
+const patch = async (value: object) => call("public.update_profile($1::jsonb)", [JSON.stringify("birth_date" in value
+  ? { ...value, if_updated_at: (await db.query<{ v: string }>("select to_jsonb(updated_at) #>> '{}' as v from public.profiles where user_id = auth.uid()")).rows[0]?.v }
+  : value)]);
 const allow = async (user: string, category: string) => { await as(user); return call("public.set_ai_permission($1, true)", [category]); };
 async function request(user: string, token: string) {
   await server();
@@ -104,7 +107,7 @@ describe("Tanya Ata on the guardian-consent gate (FR-AUTH-07, FR-AUTH-09; migrat
     `);
     const files = readdirSync(migrations).filter((name) => name.endsWith(".sql")).sort();
     // 0008 (guardian consent) is applied before 0009 (Tanya Ata), in file order.
-    expect(files.map((name) => name.slice(0, 4)).slice(-2)).toEqual(["0008", "0009"]);
+    expect(files.map((name) => name.slice(0, 4)).filter((n) => n === "0008" || n === "0009")).toEqual(["0008", "0009"]);
     for (const file of files) await db.exec(readFileSync(new URL(file, migrations), "utf8"));
     await db.query("insert into auth.users (id) values ($1), ($2)", [a, b]);
     await db.query("insert into auth.sessions values ($1, $2, null), ($3, $4, null), ($5, $2, null)", [sessions[a], a, sessions[b], b, secondSession]);

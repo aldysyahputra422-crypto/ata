@@ -19,9 +19,12 @@ export const guardianTokenInput = z.strictObject({ token });
 export const guardianConfirmInput = z.discriminatedUnion("approve", [
   // The guardian types their own name and states they are the parent/guardian; a bare click is not accepted.
   z.strictObject({ token, approve: z.literal(true), verifier_name: name, is_guardian: z.literal(true) }),
-  // a refusal may ask for the child's account to be deleted after the notice period
+  // a refusal may ask for the child's account to be deleted: recorded for the team, nothing is scheduled
   z.strictObject({ token, approve: z.literal(false), request_deletion: z.boolean().optional() }),
 ]);
+
+/** The link a guardian keeps after refusing: asks for the account's deletion, or takes that request back. */
+export const guardianDeletionInput = z.strictObject({ token, action: z.enum(["request", "cancel"]) });
 
 export const newToken = () => randomBytes(32).toString("base64url");
 export const sha256 = (value: string) => createHash("sha256").update(value, "utf8").digest("hex");
@@ -44,7 +47,7 @@ export function mailbox(email: string): string {
 }
 
 /** The link carries the token in the fragment, so it is not sent to servers in the URL or kept in access logs. */
-export const guardianLink = (origin: string, kind: "t" | "c", value: string) => `${origin}${GUARDIAN_PAGE}#${kind}=${value}`;
+export const guardianLink = (origin: string, kind: "t" | "c" | "h", value: string) => `${origin}${GUARDIAN_PAGE}#${kind}=${value}`;
 
 const STATUSES = ["age_unknown", "not_required", "none", "pending", "expired", "verified", "declined", "revoked"] as const;
 export type ConsentStatus = (typeof STATUSES)[number];
@@ -76,7 +79,10 @@ export function publicConsent(row: Record<string, unknown> | null, deliveryConfi
       expires_at: text(correction.expires_at),
     },
     verification_method: text(row.verification_method),
-    deletion_due_at: text(row.deletion_due_at),
+    /** open requests to delete the account. Recorded and traceable; no deletion is scheduled, so there is no date. */
+    deletion_requests: (Array.isArray(row.deletion_requests) ? (row.deletion_requests as Record<string, unknown>[]) : [])
+      .filter((d) => d && (d.requested_by === "guardian" || d.requested_by === "student") && d.status === "recorded")
+      .map((d) => ({ requested_by: d.requested_by as "guardian" | "student", status: "recorded" as const, requested_at: text(d.requested_at) })),
     guardian_name: text(row.guardian_name),
     contact_masked: text(row.contact_masked),
     version: text(row.version),

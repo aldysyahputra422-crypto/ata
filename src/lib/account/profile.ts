@@ -33,7 +33,12 @@ export const profileInput = z.strictObject({
   skills: list(10),
   goals_text: text(280),
   weekly_hours: z.number().int().min(0).max(80).nullable(),
-}).partial().refine((patch) => Object.keys(patch).length > 0);
+  /**
+   * The `updated_at` of the profile this change was made from (FR-AUTH-07). Required to change the birth date;
+   * the database refuses the request when the profile has changed since (409 stale_profile).
+   */
+  if_updated_at: z.iso.datetime({ offset: true }),
+}).partial().refine((patch) => Object.keys(patch).some((key) => key !== "if_updated_at"));
 
 export const permissionInput = z.strictObject({ category: z.enum(AI_CATEGORIES), allowed: z.boolean() });
 

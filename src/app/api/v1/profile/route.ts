@@ -40,6 +40,14 @@ export async function PATCH(request: Request) {
       { status: 422, headers: privateHeaders },
     );
   }
+  // FR-AUTH-07: the form was filled from a profile that has changed since (for instance the guardian confirmed a
+  // corrected birth date). Decided by the database; the screen reads the profile again.
+  if (data.error === "stale" || data.error === "version_required") {
+    return NextResponse.json(
+      { error: { code: data.error === "stale" ? "stale_profile" : "version_required", message: "Profilmu sudah berubah sejak halaman ini dibuka. Muat ulang, lalu periksa lagi sebelum menyimpan.", ...(data.field ? { field: data.field } : {}) } },
+      { status: 409, headers: privateHeaders },
+    );
+  }
   // FR-AUTH-07: a correction from under 18 to adult needs the guardian's confirmation; corrections are limited
   if (data.error === "guardian_verification_required" || data.error === "correction_limit") {
     const message = data.error === "correction_limit"

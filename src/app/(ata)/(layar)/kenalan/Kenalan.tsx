@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Ikon } from "../../_layar/Ikon";
 import { PersetujuanWali } from "../../_layar/PersetujuanWali";
-import { bacaAkun, bacaPersetujuan, bacaProfil, selesaikanOnboarding, simpanProfil, TANGGAL_LAHIR_MIN, tanggalLahirMaks, type Persetujuan } from "../../_layar/akun";
+import { bacaAkun, bacaPersetujuan, bacaProfil, profilBasi, selesaikanOnboarding, simpanProfil, TANGGAL_LAHIR_MIN, tanggalLahirMaks, type Persetujuan } from "../../_layar/akun";
 import { dariProfil, langkahAwal, periksa, SEMUA, ubahLangkah, type Jawaban } from "../../_layar/profil";
 import { MINAT, TARGET } from "@/lib/prototype/masuk/data/onboarding.js";
 import { kenalPersen, MINAT_MAKS } from "@/lib/prototype/masuk/logic/onboarding.js";
@@ -25,6 +25,8 @@ export function Kenalan() {
   const [wali, setWali] = useState<Persetujuan | null>(null);
   // whether the consent step was reached from the last question: only then may it finish onboarding by itself
   const waliDariAkhir = useRef(false);
+  // FR-AUTH-07: the profile version the answers on screen were read from; the server refuses a save made from an older one
+  const versi = useRef<string | undefined>(undefined);
   const [galat, setGalat] = useState<string | null>(null);
   const [sibuk, setSibuk] = useState(false);
   // a second tap while a save is in flight must not send a second request
@@ -42,6 +44,7 @@ export function Kenalan() {
     const p = profil.data.profile;
     const awal = dariProfil(p);
     setD(awal);
+    versi.current = p.updated_at;
     setSelesai(p.onboarding_done);
     jamTersimpan.current = p.weekly_hours;
     setI(p.onboarding_done ? 0 : langkahAwal(awal));
@@ -119,6 +122,7 @@ export function Kenalan() {
       if (!profil.ok) return profil.status === 401 ? (setMuatan({ status: "keluar" }), null) : profil.pesan;
       const awal = dariProfil(profil.data.profile);
       setD(awal);
+      versi.current = profil.data.profile.updated_at;
       jamTersimpan.current = profil.data.profile.weekly_hours;
       setWali(null);
       // only a student who had already reached the end is finished here; otherwise the questions go on
@@ -182,8 +186,19 @@ export function Kenalan() {
     kunci.current = true;
     setSibuk(true);
     setGalat(null);
-    const simpan = lewati ? null : await simpanProfil(ubahLangkah(l.kunci, d, jamTersimpan.current));
-    if (simpan?.ok) jamTersimpan.current = simpan.data.profile.weekly_hours;
+    const simpan = lewati ? null : await simpanProfil(ubahLangkah(l.kunci, d, jamTersimpan.current), versi.current);
+    if (simpan?.ok) {
+      jamTersimpan.current = simpan.data.profile.weekly_hours;
+      versi.current = simpan.data.profile.updated_at;
+    }
+    // the profile changed elsewhere (for instance the guardian confirmed a corrected birth date): the server kept
+    // its copy, and the screen starts again from it instead of from the answers typed before
+    if (simpan && !simpan.ok && profilBasi(simpan)) {
+      kunci.current = false;
+      setSibuk(false);
+      await muat();
+      return setGalat(simpan.pesan);
+    }
     const tutup = simpan && !simpan.ok ? simpan : akhir ? await selesaikanOnboarding() : null;
     // 403: the server wants verified guardian consent first (FR-AUTH-07). A birth date correction towards
     // adult is refused too: it is asked for in the guardian step, where the guardian confirms it by email.
