@@ -249,6 +249,12 @@ export function SidangJuri() {
           ubah({ seed, sesi: { ...baru, karya: s.karya, juknisTeks: s.juknisTeks, contohId: s.contohId ?? null } });
           setToast("Panel baru dipilih");
           ke("sesi");
+        }} ubahKarya={() => {
+          const s = draf.sesi;
+          if (!s) return;
+          // edit the work this result scored (maybe an older one from history), not whatever the form held before
+          ubah({ lomba: s.lomba, juknisTeks: s.juknisTeks ?? "", karya: s.karya ?? "", contohId: s.contohId ?? null });
+          ke("siapkan");
         }} />
       )}
       {((draf.langkah === "sesi" && (!draf.sesi || draf.sesi.status === "selesai")) || (draf.langkah === "hasil" && (!draf.sesi || draf.sesi.status !== "selesai"))) && (
@@ -485,7 +491,7 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
   );
 }
 
-function Hasil({ sesi, ke, ulang }: { sesi: Sesi; ke: (l: Langkah) => void; ulang: () => void }) {
+function Hasil({ sesi, ke, ulang, ubahKarya }: { sesi: Sesi; ke: (l: Langkah) => void; ulang: () => void; ubahKarya: () => void }) {
   const ev: Evaluasi = useMemo(() => evaluasiKarya({ teks: sesi.karya ?? "", kriteria: sesi.juknis.kriteria, juknis: sesi.juknisTeks ?? "" }), [sesi]);
   const r = useMemo(() => (sesi.dilewati ? null : ringkas(sesi)), [sesi]);
   const demo = contohDari(sesi.contohId, sesi.karya ?? "");
@@ -602,7 +608,7 @@ function Hasil({ sesi, ke, ulang }: { sesi: Sesi; ke: (l: Langkah) => void; ulan
 
       <div className="btn-row">
         <button type="button" className="btn" onClick={ulang}><Ikon nama="shuffle" />Ulangi dengan panel lain</button>
-        <button type="button" className="btn" onClick={() => ke("siapkan")}><Ikon nama="pen" />Ubah karya</button>
+        <button type="button" className="btn" onClick={ubahKarya}><Ikon nama="pen" />Ubah karya</button>
         <button type="button" className="btn btn--primary" onClick={() => ke("riwayat")}><Ikon nama="history" />Lihat riwayat</button>
       </div>
     </section>
