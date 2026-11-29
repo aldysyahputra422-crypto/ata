@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./jam";
 import sharp from "sharp";
 
 // Four findings from browser testing of M1 Lomba, fixed in the prototype first (docs/perbaikan-lomba-empat-temuan.md):

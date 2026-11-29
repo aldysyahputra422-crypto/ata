@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./jam";
 
 // M1 Masuk/Paket (FR-AUTH-01, FR-AUTH-08, K-23). The account API is stubbed so every state is deterministic.
 const features = (limit: number) => ({ activeSlots: { status: "final", limit } });

@@ -367,4 +367,12 @@ Berkas di `src/lib/prototype/` berikut tidak lagi sama dengan `ata-prototype` sa
 - Berbeda dari prototipe: baris konteks menampilkan izin data akun (bukan profil contoh); tiap jawaban punya rincian "Data akun yang dipakai"; sheet sambungan memuat daftar provider dan model dari server.
 - Uji: `tests/e2e/tanya.spec.ts` (390 px dan 1280 px, terang/gelap, axe, memuat/galat/kosong/belum masuk/berhasil, gerak dikurangi) dengan API tiruan.
 - `pnpm visual:parity` tidak dijalankan untuk layar ini.
-||||||| 0650e59
+
+## Kemajuan contoh Slot demo relatif terhadap hari ini (FR-PRG-01)
+
+| Berkas | Beda dari `ata-prototype` |
+| --- | --- |
+| `src/lib/prototype/shared/logic/bersama.js` (`lengkapiPeta`) | Kemajuan contoh Slot demo tidak lagi menganggap Peta Jalan selalu punya minimal empat langkah. Bila tenggat poster tinggal kurang dari 3 hari atau sudah lewat, Peta Jalan diringkas jadi 3 langkah; prototipe lalu menandai ketiganya selesai sehingga demo tidak punya tugas terbuka. Di aplikasi langkah terakhir tetap terbuka dan telat sehari (2 selesai, 1 telat). Dengan 4 langkah atau lebih hasilnya sama dengan prototipe (3 selesai, langkah keempat telat sehari). Tanggal tenggat poster tidak diubah. |
+
+- Uji: `tests/unit/prototype/contoh-hari.test.mjs` (10 tanggal: sebelum, pada, dan sesudah tenggat poster, 2027, 2028).
+- Jam uji dibekukan: `tests/unit/jam.ts` (20 November 2026) dan `tests/e2e/jam.ts` (21 November 2026; `UJI_TANGGAL=YYYY-MM-DD` memindahkan hari e2e). Katalog berisi poster nyata bertanggal tetap, jadi uji yang membaca katalog tidak lagi bergantung pada hari CI berjalan.

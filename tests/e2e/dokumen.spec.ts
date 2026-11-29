@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./jam";
 
 // The attributes each prototype page type needs on <html>/<body> are in the server HTML, not added by a script
 // before hydration (React reports a <body> class that differs from the server markup).

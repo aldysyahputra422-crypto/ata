@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 const migrations = new URL("../../supabase/migrations/", import.meta.url);
 const db = new PGlite();
@@ -119,19 +119,35 @@ describe("0006 task_progress (FR-PRG-03)", () => {
     expect(await rows()).toHaveLength(1);
   });
 
-  it("stamps the completion day in the account's timezone, never a client value", async () => {
-    await admin();
-    await db.query("update public.profiles set timezone = 'Pacific/Kiritimati' where user_id = $1", [a]);
-    await db.query("update public.profiles set timezone = 'Pacific/Pago_Pago' where user_id = $1", [b]);
-    await as(a);
-    const east = await set("lomba-a", "s1", "done");
-    await as(b);
-    await slot("lomba-a");
-    const west = await set("lomba-a", "s1", "done");
-    expect(east.timezone).toBe("Pacific/Kiritimati");
-    // UTC+14 and UTC-11 are never on the same calendar day
-    expect(Date.parse(east.task!.completed_on!) - Date.parse(west.task!.completed_on!)).toBe(864e5);
-    expect((await db.query<{ r: { today: string } }>("select public.progress_today() as r")).rows[0].r.today).toBe(west.today);
+  // UTC+14 and UTC-11 are one calendar day apart, except between 10:00 and 11:00 UTC when they are two apart.
+  // The database clock is frozen at each instant, so the result does not depend on the hour the tests run.
+  it.each([
+    ["2026-11-29T00:30:00Z", "2026-11-29", "2026-11-28"],
+    ["2026-11-29T09:59:59Z", "2026-11-29", "2026-11-28"],
+    ["2026-11-29T10:00:00Z", "2026-11-30", "2026-11-28"],
+    ["2026-11-29T10:30:00Z", "2026-11-30", "2026-11-28"],
+    ["2026-11-29T10:59:59Z", "2026-11-30", "2026-11-28"],
+    ["2026-11-29T11:00:00Z", "2026-11-30", "2026-11-29"],
+    ["2026-11-29T23:30:00Z", "2026-11-30", "2026-11-29"],
+    ["2026-12-31T10:30:00Z", "2027-01-01", "2026-12-30"],
+  ])("stamps the completion day in the account's timezone, never a client value (%s)", async (instant, eastDay, westDay) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(instant) });
+    try {
+      await admin();
+      await db.query("update public.profiles set timezone = 'Pacific/Kiritimati' where user_id = $1", [a]);
+      await db.query("update public.profiles set timezone = 'Pacific/Pago_Pago' where user_id = $1", [b]);
+      await as(a);
+      const east = await set("lomba-a", "s1", "done");
+      await as(b);
+      await slot("lomba-a");
+      const west = await set("lomba-a", "s1", "done");
+      expect(east.timezone).toBe("Pacific/Kiritimati");
+      expect([east.task!.completed_on, east.today]).toEqual([eastDay, eastDay]);
+      expect([west.task!.completed_on, west.today]).toEqual([westDay, westDay]);
+      expect((await db.query<{ r: { today: string } }>("select public.progress_today() as r")).rows[0].r.today).toBe(westDay);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("falls back to Asia/Jakarta for an empty or unknown timezone", async () => {

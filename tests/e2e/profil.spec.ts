@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./jam";
 
 // Phase A (FR-AUTH-04, FR-AUTH-09): onboarding, Profil and AI data permissions. The account API is stubbed and, like
 // the server, owns the profile: the page only sends patches.

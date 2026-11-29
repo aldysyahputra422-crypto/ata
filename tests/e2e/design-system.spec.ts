@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./jam";
 
 // /styleguide renders the prototype component reference (uji-visual/komponen.html) with the prototype CSS.
 const SECTIONS = ["hTombol", "hLabel", "hBanner", "hIsian", "hFolder", "hMuat"];
