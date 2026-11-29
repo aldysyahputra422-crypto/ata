@@ -16,11 +16,22 @@ Terakhir diperbarui: 17 November 2026 · tahap **PROTOTIPE DESAIN** · kelompok 
 - Gate tunggal untuk semua pemrosesan AI atas data akun: `canProcessAi(userId, category)` di `src/lib/account/ai-gate.ts` → fungsi database `can_process_ai`. Alasan tolak: `signed_out`, `guardian_consent_required`, `permission_off`. Kontraknya tidak berubah. Belum ada fitur AI yang memanggilnya di cabang ini.
 - Alur persetujuan: `POST /api/v1/consent/request` (tautan sekali pakai, 72 jam, hanya hash tersimpan) → wali membuka `/wali/persetujuan` → `POST /api/v1/consent/guardian/confirm`. Pencabutan: `POST /api/v1/consent/revoke` (pelajar) atau `/api/v1/consent/guardian/withdraw` (wali). Bukti tersimpan: status, waktu, versi, cakupan, metode, nama dan pernyataan pemberi persetujuan, hash kontak, status pengiriman.
 - Koreksi tanggal lahir: lewat profil untuk koreksi yang tidak mengubah anak menjadi dewasa (maksimal 2, tercatat di audit); anak→dewasa lewat `POST /api/v1/consent/birth-date` dan konfirmasi wali di tautan email.
-- Wali menolak: pemrosesan terblokir; wali bisa meminta akun anak dihapus (dijalankan 7 hari kemudian oleh `purge_guardian_requested_deletions()`, tercatat di audit).
+- Wali menolak: pemrosesan terblokir; wali bisa meminta akun anak dihapus. Sejak migrasi 0010 permintaan itu hanya **dicatat** (lihat bagian penguatan di bawah): tidak ada jadwal, tidak ada tanggal, dan fungsi `purge_guardian_requested_deletions()` dihapus.
 - **Belum dikonfigurasi:** pengiriman email. Adapter Resend ada tetapi `RESEND_API_KEY` dan `GUARDIAN_CONSENT_EMAIL_FROM` belum diisi di lingkungan mana pun, jadi permintaan ditolak `503 delivery_not_configured`, UI mengatakannya, dan akun anak tetap menunggu. Pengiriman email sungguhan belum pernah diuji. Tidak ada jalur centang.
-- **Belum ada:** penjadwal untuk fungsi purge, UI operator untuk koreksi tanggal lahir di luar batas, email pemberitahuan sebelum penghapusan.
+- **Belum ada:** mekanisme penghapusan otomatis (belum disetujui PO), UI operator untuk koreksi tanggal lahir di luar batas dan untuk menindaklanjuti permintaan penghapusan, email pemberitahuan.
 - Verifikasi email hanya membuktikan akses ke kotak masuk, bukan identitas atau hubungan hukum. Mekanisme ini untuk demo terbatas; lihat `docs/RISIKO-PENGGUNA-ANAK.md`.
 - Dokumen: asumsi `docs/ASSUMPTIONS.md` W1–W16; ringkasan migrasi, dampak data, dan rollback `docs/MIGRASI-0008.md` (`supabase/rollback/0008_guardian_consent.down.sql`, teruji di PGlite).
+
+## FR-AUTH-07: penguatan persetujuan wali (29 November 2026)
+
+Migrasi `0010_guardian_hardening.sql` (diuji di PGlite saja; **belum diterapkan di `ata-dev`**). Rincian, dampak data, dan rollback: `docs/MIGRASI-0010.md`.
+
+- Tanggal lahir dan zona waktu: keputusan usia hanya di database. Uji regresi baru untuk sehari sebelum, tepat, dan sehari sesudah ulang tahun ke-18 di tiga zona waktu, zona waktu maju/mundur, dan tanggal + zona waktu sekaligus, lewat route `PATCH /api/v1/profile` di atas SQL asli.
+- Persetujuan wali yang terverifikasi membatalkan **semua** tautan koreksi tanggal lahir yang masih aktif (wali sama maupun beda).
+- Penanda versi profil: `PATCH /api/v1/profile` menerima `if_updated_at`. Tanggal lahir tidak pernah berubah tanpa penanda itu, dan permintaan dari profil yang sudah berubah dijawab `409 stale_profile`. Kenalan dan Profil memuat ulang dari server saat itu terjadi.
+- Sesi akun siswa sendiri tidak bisa membuka atau menjawab tautan wali untuk akunnya (`403 self_confirmation`, diaudit), walau memegang tokennya. Jejak audit jawaban wali memuat hash dan bentuk tersamar alamat email, cara, pernyataan, dan waktu.
+- Penghapusan: tabel `account_deletion_requests`. Wali yang menolak mendapat tautan terpisah (30 hari) untuk meminta hapus belakangan, melihat status, atau membatalkan; siswa bisa mencatat/membatalkan permintaan dari Profil. Permintaan **tercatat, belum dijadwalkan**; tidak ada tanggal yang ditampilkan dan tidak ada penghapusan otomatis.
+- **Belum ada:** yang menindaklanjuti permintaan penghapusan (operator/penjadwal, menunggu persetujuan PO), pemberitahuan email, verifikasi identitas wali. Risiko yang tersisa: `docs/RISIKO-PENGGUNA-ANAK.md` bagian 5. Asumsi W18–W22.
 
 ## Atribut dokumen dari server (23 November 2026)
 

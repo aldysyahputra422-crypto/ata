@@ -18,7 +18,7 @@ Rollback: `supabase/rollback/0008_guardian_consent.down.sql`. Keduanya diuji di 
 | `complete_onboarding` | Diganti: butuh tanggal lahir, dan untuk anak butuh persetujuan terverifikasi |
 | Fungsi persetujuan | `guardian_consent_status`, `create_guardian_consent_request`, `record_guardian_consent_delivery`, `guardian_consent_lookup`, `confirm_guardian_consent`, `withdraw_guardian_consent`, `revoke_guardian_consent`, `end_guardian_consent`, `reset_ai_permissions` |
 | Fungsi koreksi | `create_birth_date_correction`, `record_birth_date_correction_delivery`, `confirm_birth_date_correction`, `cancel_birth_date_correction`, `set_birth_date_by_operator`, `apply_age_change` |
-| Penghapusan | `purge_guardian_requested_deletions()` (service role; tidak dijadwalkan oleh migrasi) |
+| Penghapusan | `purge_guardian_requested_deletions()` (service role; tidak dijadwalkan oleh migrasi). **Dihapus oleh 0010**; lihat `docs/MIGRASI-0010.md` |
 | `export_account_data` | Diganti: ekspor akun kini memuat catatan persetujuan dan koreksi, tanpa hash dan tanpa nama verifikator |
 
 ## Dampak pada data yang sudah ada
