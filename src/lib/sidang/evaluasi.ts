@@ -58,7 +58,8 @@ const adaPustaka = (kalimat: Kalimat[]) => {
   const i = kalimat.findIndex((x) => /^(daftar pustaka|referensi)\b/i.test(x.teks));
   return i >= 0 && kalimat.slice(i + 1).some((x) => !judulBagian(x.teks) && hitungKata(x.teks) >= 3);
 };
-const judulBagian = (t: string) => RE_JUDUL.test(t) && !/[.!?]$/.test(t.trim()) && t.trim().split(/\s+/).length <= 6;
+// a heading is a bare label line: no punctuation, numbers or explanation after it (so "Metode: wawancara 12 siswa" is content)
+const judulBagian = (t: string) => RE_JUDUL.test(t) && !/[.!?:;,\d]/.test(t.trim()) && t.trim().split(/\s+/).length <= 10;
 
 const LEKSIKON: [RegExp, string[]][] = [
   [/metod|penelitian|ilmiah|analisis|riset/i, ["metode", "survei", "sampel", "responden", "wawancara", "observasi", "uji", "eksperimen", "data", "analisis", "kuesioner", "prosedur", "langkah", "diukur", "mengukur", "pengukuran"]],

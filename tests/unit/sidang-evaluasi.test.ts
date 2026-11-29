@@ -146,4 +146,12 @@ describe("sidang evaluasi", () => {
     const denganEntri = nilai(`${teks}\nPLN. (2024). Penetapan tarif tenaga listrik.`);
     expect(denganEntri.kriteria.find((k) => k.nama === "Penyajian")?.kelemahan.map((w) => w.masalah)).not.toContain("Tidak ada daftar pustaka atau referensi.");
   });
+
+  it("a long heading is not evidence; a labelled method line is", () => {
+    const k = [{ nama: "Metodologi", bobot: 100 }];
+    const judul = nilai("Metode Pengumpulan Data dan Analisis untuk Penelitian Ini\nKami belum menulis apa pun.", k).kriteria[0];
+    expect(judul.bukti).toEqual([]);
+    const label = nilai("Metode: wawancara dengan 12 siswa kelas XI.", k).kriteria[0];
+    expect(label.bukti.map((b) => b.teks)).toEqual(["Metode: wawancara dengan 12 siswa kelas XI."]);
+  });
 });
