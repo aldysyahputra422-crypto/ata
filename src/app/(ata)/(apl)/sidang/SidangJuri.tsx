@@ -226,9 +226,12 @@ export function SidangJuri() {
         <Hasil sesi={draf.sesi} ke={ke} ulang={() => {
           const s = draf.sesi;
           if (!s) return;
-          // re-run the work this result was for, which may be an older one opened from history
-          ubah({ seed: draf.seed + 1, sesi: null, lomba: s.lomba, karya: s.karya ?? "", juknisTeks: s.juknisTeks ?? "", contohId: s.contohId ?? null });
-          ke("panel");
+          // re-run the work of this result (maybe an older one from history) with a new panel, leaving the draft being edited alone
+          const seed = draf.seed + 1;
+          const baru = buatSesi(pilihPanel(s.juknis, seed), s.juknis, s.lomba) as Sesi;
+          ubah({ seed, sesi: { ...baru, karya: s.karya, juknisTeks: s.juknisTeks, contohId: s.contohId ?? null } });
+          setToast("Panel baru dipilih");
+          ke("sesi");
         }} />
       )}
       {((draf.langkah === "sesi" && (!draf.sesi || draf.sesi.status === "selesai")) || (draf.langkah === "hasil" && (!draf.sesi || draf.sesi.status !== "selesai"))) && (
