@@ -324,6 +324,7 @@ html[data-embed] .lb-aksi-bawah { --aksi-bawah:12px; }
 .kartu-3d .poster-art__title { font-size: 17px; line-height: 21px; }
 .kartu-3d .poster-art__org { font-size: 11px; line-height: 15px; }
 .kartu-3d .badge { font-size: 9px; padding: 3px 7px; }
+.kartu-3d .poster-art--foto .badge { top: auto; bottom: 12px; left: 12px; max-width: calc(100% - 24px); line-height: 1.25; white-space: normal; }
 .kartu-3d:focus-visible { outline: 2px solid var(--primary); }
 
 @media (min-width: 720px) {

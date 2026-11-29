@@ -291,6 +291,11 @@ test.describe("lomba", () => {
     expect(teks.length).toBeGreaterThan(0);
     for (const t of teks) expect(["AKTUAL · TERVERIFIKASI", "AKTUAL · DARI LISTING", "POSTER · BELUM DICEK", "DATA DEMO", "ISIAN MANUAL"]).toContain(t.trim());
     await expect(page.locator(".lb-petak")).toContainText("Ditutup"); // essay-unesa-2026 closed on 24 November; its date is kept
+    const tumpang = await page.$$eval(".kartu-3d", (ks) => ks.filter((k) => {
+      const a = k.querySelector(".badge")?.getBoundingClientRect(); const b = k.querySelector(".stamp")?.getBoundingClientRect();
+      return a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    }).length);
+    expect(tumpang, "the deadline stamp never covers the source badge").toBe(0);
   });
 });
 
