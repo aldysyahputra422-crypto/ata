@@ -343,6 +343,39 @@ describe("Tanya Ata on the guardian-consent gate (FR-AUTH-07, FR-AUTH-09; migrat
       });
     }
 
+    // The row exists from the time the account had access. 0009's cleanup is switched off for the change of state
+    // (session_replication_role), so only 0011's trigger stands between the account and a new key in that row.
+    for (const [state, enter, leave] of [
+      ["guardian consent ended", () => minor(a, "verified"), "update public.guardian_consents set status = 'revoked', revoked_at = now() where user_id = $1"],
+      ["age became unknown", async () => { await as(a); await patch(profile(born(21))); }, "update public.profiles set birth_date = null, birth_year = null where user_id = $1"],
+    ] as [string, () => Promise<unknown>, string][]) {
+      it(`a key stored earlier cannot be replaced or changed once the account may not use AI: ${state}`, async () => {
+        await enter();
+        await storeKey(a);
+        await superuser();
+        await db.exec("set session_replication_role = replica");
+        await db.query(leave, [a]);
+        await db.exec("set session_replication_role = origin");
+        expect(await keys(a)).toBe(1);
+        // Any update of the row is refused, whatever the column and whoever writes.
+        await superuser();
+        for (const change of ["ciphertext = 'bmV3'", "model = 'model-y'", "last_used_at = now()", "idle_expires_at = now() + interval '1 hour'"]) {
+          await expect(db.query(`update public.ai_credentials set ${change} where user_id = $1`, [a])).rejects.toThrow(/guardian consent required/);
+        }
+        const kept = (await db.query<{ ciphertext: string; model: string; last4: string }>("select ciphertext, model, last4 from public.ai_credentials where user_id = $1", [a])).rows;
+        expect(kept).toEqual([{ ciphertext: "Y2lwaGVy", model: "model-x", last4: "1234" }]);
+        await as(a);
+        expect(await call("public.can_process_ai('profil')")).toEqual(REQUIRED);
+        // Asking for a new connection purges the stale row; storing the new key is refused, so nothing is left.
+        const ids = await call("public.ai_credential_begin()");
+        await expect(call("public.ai_credential_put($1, 'openai', null, 'model-y', '9999', 1, 'aXY=', 'bmV3', 'dGFn', 'd3JhcA==', $2)",
+          [ids.connection_id, Math.floor(Date.now() / 1000) + 3600])).rejects.toThrow(/guardian consent required/);
+        expect(await keys(a)).toBe(0);
+        await as(a);
+        expect(await call("public.ai_credential_get(true)")).toBeNull();
+      });
+    }
+
     it("still stores a key for an adult and for a minor with verified consent", async () => {
       await as(a);
       await patch(profile(born(21)));

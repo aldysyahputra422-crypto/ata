@@ -26,7 +26,7 @@ Semua route yang membaca `ai_credentials`, `ai_permissions`, atau memanggil gerb
 |---|---|---|---|
 | A1 | `POST /connections/models` tidak memeriksa gerbang: anak tanpa persetujuan bisa mengirim key ke provider lewat server Ata | Sedang (keamanan) | Gerbang diperiksa sebelum key dikirim; 403 |
 | A2 | `GET /connections` mengembalikan metadata sambungan tanpa memeriksa gerbang (`/tanya/status` sudah benar) | Rendah–sedang | Gerbang diperiksa dulu; `connection: null`, key dihapus |
-| A3 | Di database, `ai_credential_put` tidak menolak akun yang butuh persetujuan wali; hanya route yang menolak, dan purge membersihkan belakangan | Sedang (pertahanan berlapis) | Migrasi 0011: trigger pada `ai_credentials` menolak baris untuk akun itu |
+| A3 | Di database, `ai_credential_put` tidak menolak akun yang butuh persetujuan wali; hanya route yang menolak, dan purge membersihkan belakangan | Sedang (pertahanan berlapis) | Migrasi 0011: trigger `before insert or update` (semua kolom) pada `ai_credentials` menolak baris baru maupun perubahan baris lama untuk akun itu |
 | A4 | Izin kategori yang dimatikan setelah datanya dibaca tetapi sebelum dikirim ke provider baru tertangkap pada pemeriksaan 2 detik pertama | Rendah | Kategori diperiksa lagi tepat sebelum dikirim; 409 `permission_changed`, tidak ada panggilan provider |
 
 ### Matriks endpoint × keadaan akun

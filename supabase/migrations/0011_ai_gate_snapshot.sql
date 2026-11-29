@@ -31,9 +31,10 @@ $$;
 revoke all on function public.can_process_ai_many(text[]) from public, anon, authenticated, service_role;
 grant execute on function public.can_process_ai_many(text[]) to authenticated;
 
--- No AI key is stored for an account that may not use AI: under 18 without verified guardian consent, age unknown,
--- or no profile. Enforced on the table, so it holds for every writer, including a direct call to
--- ai_credential_put that skips the application's own check.
+-- No AI key is stored or changed for an account that may not use AI: under 18 without verified guardian consent,
+-- age unknown, or no profile. Enforced on the table for every insert and every update of any column, so it holds
+-- for every writer: a direct call to ai_credential_put that skips the application's own check, and any write to a
+-- row that was stored while the account still had access.
 create function public.ai_credentials_require_access()
 returns trigger
 language plpgsql
@@ -49,5 +50,5 @@ begin
 end;
 $$;
 revoke all on function public.ai_credentials_require_access() from public, anon, authenticated, service_role;
-create trigger ai_credentials_require_access before insert or update of user_id on public.ai_credentials
+create trigger ai_credentials_require_access before insert or update on public.ai_credentials
   for each row execute function public.ai_credentials_require_access();
