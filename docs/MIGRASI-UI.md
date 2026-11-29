@@ -367,7 +367,6 @@ Berkas di `src/lib/prototype/` berikut tidak lagi sama dengan `ata-prototype` sa
 - Berbeda dari prototipe: baris konteks menampilkan izin data akun (bukan profil contoh); tiap jawaban punya rincian "Data akun yang dipakai"; sheet sambungan memuat daftar provider dan model dari server.
 - Uji: `tests/e2e/tanya.spec.ts` (390 px dan 1280 px, terang/gelap, axe, memuat/galat/kosong/belum masuk/berhasil, gerak dikurangi) dengan API tiruan.
 - `pnpm visual:parity` tidak dijalankan untuk layar ini.
-||||||| 0650e59
 
 ## Kemajuan contoh Slot demo relatif terhadap hari ini (FR-PRG-01)
 
