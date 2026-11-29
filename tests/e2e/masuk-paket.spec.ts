@@ -61,7 +61,8 @@ test.describe("masuk", () => {
     await me(page, { ...signedOut, config: { google: false, payments: false } });
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Lanjutkan dengan Google" })).toBeDisabled();
-    await expect(page.getByText("Masuk dengan Google belum dikonfigurasi di server ini.")).toBeVisible();
+    await expect(page.getByText("Masuk dengan Google tidak aktif di Demo Workspace.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Coba Demo Workspace" })).toBeVisible();
   });
 
   test("use without an account is remembered on this device", async ({ page }) => {

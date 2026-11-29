@@ -18,7 +18,7 @@ const G = (
 );
 
 /** Port of the prototype's masuk/ui/masuk.js: same markup and classes, account data from /api/v1/me. */
-export function Masuk({ galatOAuth }: { galatOAuth: boolean }) {
+export function Masuk({ galatOAuth, demo }: { galatOAuth: boolean; demo: boolean }) {
   const router = useRouter();
   const [akun, setAkun] = useState<Hasil<Akun> | null>(null);
   const [lokal, setLokal] = useState(false);
@@ -141,7 +141,11 @@ export function Masuk({ galatOAuth }: { galatOAuth: boolean }) {
         <>
           <button type="button" className="btn btn--block btn--google" disabled aria-describedby="infoGoogle">{G}<span>Lanjutkan dengan Google</span></button>
           <p className="small" id="infoGoogle">
-            {akun.ok ? "Masuk dengan Google belum dikonfigurasi di server ini." : akun.pesan}
+            {akun.ok
+              ? demo
+                ? "Masuk dengan Google tidak aktif di Demo Workspace. Coba semua fitur dengan data sintetis di perangkat ini."
+                : "Masuk dengan Google belum dikonfigurasi di server ini."
+              : akun.pesan}
           </p>
           {akun.ok ? null : <button type="button" className="btn btn--block" id="ulang" onClick={muat}>Coba lagi</button>}
         </>
@@ -157,7 +161,7 @@ export function Masuk({ galatOAuth }: { galatOAuth: boolean }) {
           router.push("/hari-ini");
         }}
       >
-        {lokal ? "Lanjutkan tanpa akun" : "Pakai tanpa akun dulu"}
+        {lokal ? "Lanjutkan tanpa akun" : demo && !google ? "Coba Demo Workspace" : "Pakai tanpa akun dulu"}
       </button>
       <p className="small">Tanpa akun: semua fitur dasar jalan dan data tersimpan di perangkat ini. Kode Sobat Ambis dan langganan butuh akun. Kami tidak pernah meminta kata sandi Google.</p>
       <Toast teks={toast} onSelesai={tutupToast} />

@@ -51,7 +51,7 @@ test.describe("lomba", () => {
   test("signed out: demo banner, nothing is sent to the account", async ({ page }) => {
     const sent = await stub(page, out);
     await open(page, "slot");
-    await expect(page.locator(".demo-banner")).toHaveText("Versi Demo, data contoh");
+    await expect(page.locator(".demo-banner")).toHaveText("Demo Workspace · data sintetis, bukan data pengguna sungguhan");
     await expect(page.locator("#views")).toHaveAttribute("data-akun", "lokal");
     expect(sent).toEqual([]);
   });
