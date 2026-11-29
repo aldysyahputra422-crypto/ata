@@ -133,6 +133,14 @@ export function SidangJuri() {
   useEffect(() => {
     setDraf(bacaDraf());
     setRiwayat(muatRiwayat(simpanan()) as Sesi[]);
+    // opened from a competition's detail (?lomba=<id>): fill in its name and go to the guide step
+    const id = new URLSearchParams(window.location.search).get("lomba");
+    if (!id) return;
+    window.history.replaceState(null, "", window.location.pathname);
+    void import("@/lib/prototype/lomba/state.js").then(({ cari }) => {
+      const l = cari(id) as { nama?: string } | undefined;
+      if (l?.nama) setDraf((d) => ({ ...(d ?? AWAL), lomba: l.nama ?? "", langkah: "siapkan" }));
+    });
   }, []);
   useEffect(() => {
     if (!toast) return;
