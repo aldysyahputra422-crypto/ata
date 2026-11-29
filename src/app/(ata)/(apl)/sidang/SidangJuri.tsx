@@ -239,7 +239,8 @@ export function SidangJuri() {
           ke={ke}
           reset={resetData}
           buka={(s) => {
-            ubah({ sesi: s, lomba: s.lomba, karya: s.karya ?? "", juknisTeks: s.juknisTeks ?? "", contohId: s.contohId ?? null });
+            // the session carries its own work and guide; the draft being edited stays as it is
+            ubah({ sesi: s });
             ke(s.status === "selesai" ? "hasil" : "sesi");
           }}
         />
