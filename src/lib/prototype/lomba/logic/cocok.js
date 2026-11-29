@@ -10,6 +10,7 @@ export function skorCocok(l, p) {
   if (l.hariLagi === null || l.hariLagi === undefined) alasan.push('Tenggat belum tertulis, cek juknis');
   else if (l.hariLagi >= 14) { skor += 15; alasan.push(`Masih ${l.hariLagi} hari, cukup untuk ${p.jamPerMinggu} jam per minggu`); }
   else if (l.hariLagi >= 7) skor += 5;
+  else if (l.hariLagi < 0) { skor -= 10; alasan.push('Pendaftaran sudah ditutup'); }
   else { skor -= 10; alasan.push(`Tinggal ${l.hariLagi} hari, waktunya mepet`); }
   if (l.biaya === 0) { skor += 5; alasan.push('Gratis pendaftaran'); }
   return { skor: Math.max(0, Math.min(100, skor)), alasan: alasan.slice(0, 3) };

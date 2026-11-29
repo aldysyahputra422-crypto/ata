@@ -53,6 +53,8 @@
 .lb-row__swatch--foto { background-size:cover; background-position:top center; box-shadow:inset 0 0 0 1px var(--border); }
 .lb-nyata { background:var(--info-soft); color:var(--text); align-items:flex-start; }
 .lb-nyata [data-icon] { color:var(--info); }
+.lb-asal__label { font-size:11px; font-weight:700; letter-spacing:.04em; white-space:nowrap; }
+.lb-asal a, .lb-detail__lembar p a { color:inherit; text-decoration:underline; text-underline-offset:2px; font-weight:600; overflow-wrap:anywhere; }
 .poster-art--big { min-height:260px; }
 .poster-art--big .poster-art__title { font-size:28px; line-height:32px; }
 

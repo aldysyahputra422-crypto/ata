@@ -1,6 +1,6 @@
 /* CSS poster art for a competition (no third-party images), plus the shared "Slot penuh" sheet. */
 import { esc } from '../state.js';
-import { labelSisa } from '../logic/label.js';
+import { labelAsal, labelSisa } from '../logic/label.js';
 export const sisaLabel = labelSisa;
 
 /* lomba nyata: poster asli di atas salinannya sendiri yang diburamkan (kaca), cap "INFO NYATA" */
@@ -8,7 +8,7 @@ function posterFoto(l, kelas) {
   return `<div class="poster-art poster-art--foto g-${l.gem} ${kelas}">
     <img class="poster-art__latar" src="/prototype/${esc(l.gambar)}" alt="" aria-hidden="true" decoding="async" draggable="false">
     <img class="poster-art__img" src="/prototype/${esc(l.gambar)}" alt="Poster ${esc(l.nama)}" decoding="async" draggable="false">
-    <span class="badge badge--nyata">INFO NYATA</span>
+    <span class="badge badge--nyata" data-asal="${esc(l.verifikasi?.status ?? '')}">${esc(labelAsal(l))}</span>
     <strong class="poster-art__title sr-only">${esc(l.nama)}</strong>
     <span class="stamp">${sisaLabel(l.hariLagi)}</span>
   </div>`;
@@ -17,7 +17,7 @@ function posterFoto(l, kelas) {
 export function posterHtml(l, kelas = '') {
   if (l.gambar) return posterFoto(l, kelas);
   return `<div class="poster-art g-${l.gem} ${kelas}" style="--shape:${l.bentuk || '50%'}">
-    <span class="badge">${l.simulasiLama ? 'DATA CONTOH' : l.unggahan ? 'ISIAN MANUAL' : 'DATA DEMO'}</span>
+    <span class="badge">${esc(labelAsal(l))}</span>
     <strong class="poster-art__title">${esc(l.nama)}</strong>
     <span class="poster-art__org">${esc(l.penyelenggara.replace(' (DATA DEMO)', ''))}</span>
     <span class="stamp">${sisaLabel(l.hariLagi)}</span>
