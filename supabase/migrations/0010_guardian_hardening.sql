@@ -461,10 +461,12 @@ begin
     return jsonb_build_object('error', 'validation');
   end if;
   if public.guardian_consent_verified(p_user_id) then return jsonb_build_object('error', 'already_verified'); end if;
-  -- while a guardian's deletion request is open, only that guardian can be asked again: another inbox must not
-  -- be able to cancel it
+  -- while guardians' deletion requests are open, only a guardian who has one can be asked again: an inbox
+  -- that asked for nothing must not be able to answer in their place
   if exists (select 1 from public.account_deletion_requests where user_id = p_user_id and status = 'recorded'
-      and requested_by = 'guardian' and guardian_contact_hash <> p_contact_hash) then
+      and requested_by = 'guardian')
+    and not exists (select 1 from public.account_deletion_requests where user_id = p_user_id and status = 'recorded'
+      and requested_by = 'guardian' and guardian_contact_hash = p_contact_hash) then
     return jsonb_build_object('error', 'guardian_mismatch');
   end if;
   if (select count(*) from public.guardian_consents

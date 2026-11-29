@@ -526,6 +526,9 @@ describe("0010 guardian hardening (FR-AUTH-07): routes on the real SQL in PGlite
       ]);
       current.user = null;
       expect(await (await guardianLookup(send("POST", "/api/v1/consent/guardian/lookup", { token: second }))).json()).toMatchObject({ deletion_request: { status: "recorded" } });
+      // the student can still ask either of them again, but not an inbox that asked for nothing
+      expect(await request(a, "tok-3", "orang-ketiga@contoh.id")).toEqual({ error: "guardian_mismatch" });
+      expect((await request(a, "tok-4", "wali-lain@contoh.id")).id).toEqual(expect.any(String));
       // each takes back its own, and only its own
       expect((await deletion(second, "cancel")).status).toBe(200);
       expect((await deletion(second, "cancel")).status).toBe(404);
