@@ -13,7 +13,7 @@ import { skalaDok } from "@/lib/prototype/shared/logic/lingkungan.js";
 export const TAB = [
   { id: "hari-ini", label: "Hari Ini", ikon: "sun", href: "/hari-ini" },
   { id: "lomba", label: "Lomba", ikon: "trophy", href: "/lomba" },
-  { id: "tanya", label: "Tanya Ata", ikon: "chat", href: "/ata" },
+  { id: "tanya", label: "Tanya Ata", ikon: "chat", href: "/ata", anak: ["/sidang"] },
   { id: "progres", label: "Progres", ikon: "ring", href: "/progres" },
   { id: "profil", label: "Profil", ikon: "user", href: "/profil" },
 ] as const;
@@ -21,12 +21,15 @@ export const TAB = [
 const DemoContext = createContext(false);
 export const useDemo = () => useContext(DemoContext);
 
+// a screen reached from a tab (Sidang Juri from Tanya Ata) keeps that tab current
+const kini = (t: (typeof TAB)[number], aktif: string) => t.href === aktif || ("anak" in t && t.anak.some((a) => aktif === a || aktif.startsWith(`${a}/`)));
+
 function Nav({ aktif, rail = false }: { aktif: string; rail?: boolean }) {
   return (
     <>
       <span className="tab-penanda" aria-hidden="true" />
       {TAB.map((t) => (
-        <Link key={t.id} className={rail ? "tab rail__tab" : "tab"} href={t.href} data-tab={t.id} aria-current={t.href === aktif ? "page" : undefined}>
+        <Link key={t.id} className={rail ? "tab rail__tab" : "tab"} href={t.href} data-tab={t.id} aria-current={kini(t, aktif) ? "page" : undefined}>
           <Ikon nama={t.ikon} />
           <span>{t.label}</span>
         </Link>

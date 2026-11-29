@@ -75,7 +75,7 @@ export function view(ctx) {
         <ul class="lb-why lb-why--lembar">${c.alasan.map((a) => `<li><span data-icon="check"></span>${esc(a)}</li>`).join('')}</ul>
         <section aria-labelledby="hSyarat"><h2 id="hSyarat" class="lb-sub">Syarat</h2>
           <ul class="lb-syarat">${l.syarat.map((s) => `<li><span data-icon="check"></span><span class="wrap-any">${esc(s)}</span></li>`).join('')}</ul></section>
-        <a class="lb-sidang" href="https://claude.ai/artifact/RaCppZidoTdoUfVQQBuhzK" target="_blank" rel="noopener"><span class="lb-petak__ikon" data-icon="gavel"></span><span><strong>Latihan Sidang Juri</strong><span class="small muted">Hadapi panel juri sebelum hari H</span></span><span data-icon="right"></span></a>
+        <a class="lb-sidang" href="/sidang?lomba=${encodeURIComponent(l.id)}"><span class="lb-petak__ikon" data-icon="gavel"></span><span><strong>Latihan Sidang Juri</strong><span class="small muted">Hadapi panel juri sebelum hari H</span></span><span data-icon="right"></span></a>
         <p class="small muted">Sumber: ${l.simulasiLama ? 'simulasi lama (bukan data asli)' : l.unggahan ? (l.sumberUrl ? `isianmu · <a href="${esc(l.sumberUrl)}" target="_blank" rel="noopener noreferrer">${esc(new URL(l.sumberUrl).hostname)}</a>` : 'isianmu sendiri') : l.nyata ? sumberNyata(l) : 'akun penyelenggara (DATA DEMO)'}</p>
         ${karuselHtml({ aktifId: l.id, daftar: semuaLomba(), profil: PROFIL, skorCocok, posterHtml, esc })}
         <div class="lb-aksi-bawah">

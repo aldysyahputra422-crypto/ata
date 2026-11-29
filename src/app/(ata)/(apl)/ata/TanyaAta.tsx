@@ -2,6 +2,7 @@
 
 import "@/styles/prototype/shared/states.css";
 import "@/styles/prototype/tanya/tanya.css";
+import "@/styles/prototype/sidang/sidang.css";
 import "./tanya-apl.css";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -454,6 +455,11 @@ export function TanyaAta() {
               <button type="button" className="chip" key={a.label} onClick={() => { setTulis(a.isi); setGalatTulis(null); masukan.current?.focus(); }}>{a.label}</button>
             ))}
           </div>
+          <Link className="sj-link" href="/sidang">
+            <Ikon nama="gavel" />
+            <span>Sidang Juri: latihan tanya-jawab juri fiktif dan evaluasi karya (simulasi berbasis aturan)</span>
+            <Ikon nama="right" />
+          </Link>
           <div className="ai-status" id="aiStatus" aria-live="polite">
             {tersambung && data.connection ? (
               <>
