@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hasSupabaseEnv } from "@/lib/env";
+import { hasSupabaseEnv, isDemoMode } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
  */
 export async function GET() {
   if (!hasSupabaseEnv() || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    // The portfolio Demo Workspace has no database by design: the app is up, accounts are off.
+    if (isDemoMode() && !hasSupabaseEnv()) return NextResponse.json({ ok: true, mode: "demo", database: "none" });
     return NextResponse.json({ ok: false, reason: "not_configured" }, { status: 503 });
   }
   try {

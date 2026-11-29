@@ -6,8 +6,19 @@ describe("GET /api/health", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    vi.stubEnv("DEMO_MODE", "false");
     const res = await GET();
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ ok: false, reason: "not_configured" });
+  });
+
+  it("reports the database-free Demo Workspace as up, without claiming a database", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
+    vi.stubEnv("DEMO_MODE", "true");
+    const res = await GET();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, mode: "demo", database: "none" });
   });
 });
