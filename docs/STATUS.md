@@ -324,5 +324,10 @@ Selesai dengan uji (provider tiruan, tanpa panggilan ke provider AI sungguhan):
 - Keputusan PO 23 November 2026: enkripsi amplop dengan AAD berisi versi key dan expiry, pembersihan key sungguhan (logout, sesi berakhir, kedaluwarsa), percakapan hanya di memori, pencabutan izin mengosongkan percakapan dan membatalkan jawaban yang berjalan, Uji Koneksi hanya lewat tombol (16 token, 5 kali per 10 menit), model non-chat ditolak. Ringkasan migrasi dan rollback: `docs/MIGRASI-0009.md`.
 - Gerbang izin: Tanya Ata memakai `canProcessAi` dari FR-AUTH-07 (persetujuan wali) sebagai satu-satunya gerbang; aturan usia sementara dihapus. PR ini bertumpuk di atas PR #26.
 
+Audit gerbang AI (29 November 2026, `docs/audits/gerbang-ai-2026-11-29.md`): matriks endpoint × keadaan akun (anak menunggu, wali menolak, usia tidak diketahui) dengan satu uji per sel; `POST /connections/models` dan `GET /connections` kini memeriksa gerbang; migrasi 0011 (belum diterapkan di mana pun) menolak penyimpanan key untuk akun yang butuh persetujuan wali dan memberi gerbang satu panggilan (`can_process_ai_many`); Slot dari katalog kini membawa nama, tenggat, dan biaya katalog ke konteks.
+
+**Menunggu persetujuan pemilik (jangan dihapus dari daftar sampai dijawab):**
+- (a) Mencabut izin satu kategori data **tidak** menghapus API key yang tersimpan (S51). Key hanya dihapus saat pengguna memutus sambungan, keluar, sesi berakhir/kedaluwarsa, atau persetujuan wali berakhir.
+- (b) Uji Koneksi digabung dengan simpan dalam satu tombol "Uji koneksi & simpan": batas keluaran 16 token, 5 uji per 10 menit per akun (S48).
+
 Belum: Resep, Ingatan, riwayat percakapan tersimpan (FR-CCH-09), unggah berkas, pencarian web, embedding/rerank, uji terhadap provider sungguhan dan `ata-dev` (migrasi 0009 belum diterapkan di sana). Asumsi S42–S46.
-||||||| 0650e59

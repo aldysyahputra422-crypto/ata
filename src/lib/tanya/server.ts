@@ -29,6 +29,43 @@ export function gateFor(client: SupabaseClient | null): CanProcessAi {
     }
   };
 }
+const REASONS: readonly string[] = ["signed_out", "guardian_consent_required", "permission_off"];
+const decisionOf = (value: unknown): GateDecision => {
+  const d = value as { allowed?: unknown; reason?: unknown } | null;
+  if (d?.allowed === true) return { allowed: true };
+  return typeof d?.reason === "string" && REASONS.includes(d.reason) ? { allowed: false, reason: d.reason as GateDecision["reason"] } : { allowed: false };
+};
+
+/**
+ * The gate as it stands right now for `categories`, from one database call (`can_process_ai_many`, migration
+ * 0011). The decisions are the same ones `canProcessAi` gives: both come from `ai_processing_gate`.
+ * A snapshot is a moment in time and is never kept: every request takes a new one, takes another right before the
+ * question leaves for the provider, and another at every 2-second check while the answer streams.
+ * Fails closed. A category the snapshot does not hold, or a database without the one-call function, is answered
+ * by `gateFor` (one call per category).
+ */
+export async function gateSnapshot(client: SupabaseClient | null, userId: string | null, categories: readonly AiCategory[] = AI_CATEGORIES): Promise<CanProcessAi> {
+  const perCategory = gateFor(client);
+  if (!client || !userId) return perCategory;
+  const body = await (async (): Promise<{ user_id?: unknown; decisions?: unknown } | null> => {
+    try {
+      const { data, error } = await client.rpc("can_process_ai_many", { p_categories: [...new Set(categories)] });
+      return error ? null : data;
+    } catch {
+      return null;
+    }
+  })();
+  if (!body || !body.decisions || typeof body.decisions !== "object") return perCategory;
+  // An answer for another account than the one this request belongs to is no answer.
+  if (body.user_id !== userId) return async () => ({ allowed: false, reason: "signed_out" });
+  const decisions = body.decisions as Record<string, unknown>;
+  return async (id, category) => {
+    if (id !== userId) return { allowed: false, reason: "signed_out" };
+    return category in decisions ? decisionOf(decisions[category]) : perCategory(id, category);
+  };
+}
+/** The category `aiAccess` asks about; every snapshot that will be asked for access includes it. */
+export const ACCESS_CATEGORY: AiCategory = "profil";
 export const readerFor = accountReader;
 
 export async function gateSummary(gate: CanProcessAi, userId: string | null): Promise<Record<string, GateDecision>> {
@@ -72,7 +109,7 @@ export type AiAccess = "ok" | "guardian" | "unknown";
  * - `unknown`: the gate gave no usable answer (it failed, or the session ended). Treated as "no".
  */
 export async function aiAccess(gate: CanProcessAi, userId: string): Promise<AiAccess> {
-  const decision = await gate(userId, "profil").catch(() => ({ allowed: false }) as GateDecision);
+  const decision = await gate(userId, ACCESS_CATEGORY).catch(() => ({ allowed: false }) as GateDecision);
   if (decision.allowed || decision.reason === "permission_off") return "ok";
   return decision.reason === "guardian_consent_required" ? "guardian" : "unknown";
 }

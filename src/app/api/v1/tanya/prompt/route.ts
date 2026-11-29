@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { accountError, accountSession, accountUnavailable, checkOrigin, parseJsonBody, privateHeaders } from "@/lib/account/http";
+import { classify } from "@/lib/tanya/intent";
 import { handoffPrompt, prepare, provenance, provenanceRecord } from "@/lib/tanya/orchestrator";
-import { gateFor, parseTanya, readerFor, TANYA_BODY_BYTES } from "@/lib/tanya/server";
+import { gateSnapshot, parseTanya, readerFor, TANYA_BODY_BYTES } from "@/lib/tanya/server";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +22,7 @@ export async function POST(request: Request) {
   const client = signedIn ? session.client : null;
   const prepared = await prepare({
     question: input.question, history: input.history, userId: signedIn ? session.user.id : null,
-    gate: gateFor(client), read: client ? readerFor(client) : async () => null,
+    gate: await gateSnapshot(client, signedIn ? session.user.id : null, classify(input.question).categories), read: client ? readerFor(client) : async () => null,
   });
   if (!prepared.quality.pass) {
     return accountError(422, "prompt_quality", "Pertanyaanmu belum cukup jelas untuk dijadikan prompt. Tulis lebih spesifik.");

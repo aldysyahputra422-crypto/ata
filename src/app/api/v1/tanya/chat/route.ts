@@ -1,7 +1,8 @@
 import { accountError, accountSession, accountUnavailable, checkOrigin, needsSignIn, parseJsonBody } from "@/lib/account/http";
 import { execute, prepare, provenance, provenanceRecord, type TanyaEvent } from "@/lib/tanya/orchestrator";
 import { findProvider } from "@/lib/tanya/providers";
-import { aiAccess, type AiAccess, gateFor, GUARDIAN_MESSAGE, loadCredential, parseTanya, refuseAccess, readerFor, revokedAmong, REVOCATION_POLL_MS, REVOKED_MESSAGE, UNSURE_MESSAGE, takeRequest, TANYA_BODY_BYTES } from "@/lib/tanya/server";
+import { ACCESS_CATEGORY, aiAccess, type AiAccess, gateSnapshot, GUARDIAN_MESSAGE, loadCredential, parseTanya, refuseAccess, readerFor, revokedAmong, REVOCATION_POLL_MS, REVOKED_MESSAGE, UNSURE_MESSAGE, takeRequest, TANYA_BODY_BYTES } from "@/lib/tanya/server";
+import { classify } from "@/lib/tanya/intent";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -26,8 +27,9 @@ export async function POST(request: Request) {
   if ("error" in input) return input.error;
 
   const { client, user } = session;
-  // Asked again on every request, and again while the answer streams: nothing about consent is remembered.
-  const gate = gateFor(client);
+  // Asked again on every request, again right before dispatch, and again while the answer streams: nothing about
+  // consent or permissions is remembered between those moments.
+  const gate = await gateSnapshot(client, user.id, [ACCESS_CATEGORY, ...input.contextCategories, ...classify(input.question).categories]);
   // A minor without verified guardian consent sends nothing to an AI provider, not even the question (FR-AUTH-07).
   // A gate that gives no answer is a no as well.
   const access = await aiAccess(gate, user.id);
@@ -47,11 +49,17 @@ export async function POST(request: Request) {
   }
 
   // Asked once more right before anything leaves for the provider: consent withdrawn while the prompt was being
-  // prepared stops the request here.
-  const still = await aiAccess(gate, user.id);
-  if (still !== "ok") return refuseAccess(client, still);
-
+  // prepared stops the request here, and so does a category that was switched off after its data was read. That
+  // covers the earlier turns too: when they are sent on, their categories must still be allowed at this moment.
   const record = provenanceRecord(prepared);
+  const dependsOn = [...new Set([...record.categories, ...(cleared.length ? [] : input.contextCategories)])];
+  const latest = await gateSnapshot(client, user.id, [ACCESS_CATEGORY, ...dependsOn]);
+  const still = await aiAccess(latest, user.id);
+  if (still !== "ok") return refuseAccess(client, still);
+  if ((await revokedAmong(latest, user.id, dependsOn)).length) {
+    return accountError(409, "permission_changed", "Izin datamu baru saja berubah. Kirim ulang pertanyaanmu.");
+  }
+
   const started = await client.rpc("tanya_run_start", {
     p_mode: "direct", p_intent: record.intent, p_provider_id: loaded.credential.providerId, p_model: loaded.credential.model,
     p_categories: record.categories, p_sources: record.sources, p_blocked: record.blocked,
@@ -71,13 +79,13 @@ export async function POST(request: Request) {
   };
   // While the answer streams, guardian consent and the categories it depends on are checked again; losing either
   // stops the provider call.
-  const dependsOn = [...new Set([...record.categories, ...(cleared.length ? [] : input.contextCategories)])];
   let revoked: { categories: string[]; access: AiAccess } | null = null;
   let checking = false;
   const watch = setInterval(() => {
     if (checking || abort.signal.aborted) return;
     checking = true;
-    Promise.all([revokedAmong(gate, user.id, dependsOn), aiAccess(gate, user.id)]).then(([gone, now]) => {
+    // One database call per check, asking only about what this answer depends on.
+    gateSnapshot(client, user.id, [ACCESS_CATEGORY, ...dependsOn]).then((current) => Promise.all([revokedAmong(current, user.id, dependsOn), aiAccess(current, user.id)])).then(([gone, now]) => {
       if (gone.length || now !== "ok") {
         revoked = { categories: gone, access: now };
         abort.abort();

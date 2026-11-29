@@ -110,6 +110,30 @@ describe("permission-aware context retrieval", () => {
     expect(pack.empty).toEqual(["ingatan"]);
   });
 
+  it("gives a Slot taken from the catalogue its catalogue facts (name, organiser, deadline, fee), not just its key", async () => {
+    const client = fakeClient({
+      user_competitions: [
+        // As the Lomba screen stores a catalogue competition: the key, no card.
+        { competition_key: "essay-unesa-2026", state: "slot", card: null, roadmap: { langkah: [{ id: "a", nama: "Kerangka", tanggal: "2026-11-20" }] } },
+        { competition_key: "essay-unesa-2026-salinan", state: "saved", card: { nama: "Kartu sendiri", tenggatIso: "2027-01-05", biaya: 0 }, roadmap: null },
+        { competition_key: "tidak-ada-di-katalog", state: "saved", card: null, roadmap: null },
+      ],
+      task_progress: [],
+    }, [], "2026-11-01");
+    const pack = await retrieveContext({ userId: "u", wanted: ["lomba", "tugas"], gate: allow, read: accountReader(client) });
+    const [slot, own, unknown] = pack.sources.filter((s) => s.category === "lomba");
+    expect(slot.label).toBe("Slot: National Essay Competition 2026");
+    expect(slot.text).toContain("Penyelenggara: PGSD UNESA");
+    expect(slot.text).toContain("Tenggat: 2026-11-24");
+    expect(slot.text).toContain("Biaya: Rp25000");
+    expect(slot.text).not.toContain("belum tertulis");
+    // The user's own card is never replaced by the catalogue, and an unknown key invents nothing.
+    expect(own.text).toMatch(/Lomba: Kartu sendiri[\s\S]*Tenggat: 2027-01-05[\s\S]*Biaya: gratis/);
+    expect(unknown.label).toBe("Disimpan: tidak-ada-di-katalog");
+    expect(unknown.text).toMatch(/Tenggat: belum tertulis[\s\S]*Biaya: belum tertulis/);
+    expect(pack.sources.find((s) => s.category === "tugas")?.text).toBe("- Kerangka (National Essay Competition 2026, tenggat 2026-11-20)");
+  });
+
   it("splits profile fields as the permission text says, puts Slots before saved ones and upcoming steps before old ones", async () => {
     vi.useFakeTimers({ now: new Date("2026-11-23T05:00:00Z") });
     const saved = Array.from({ length: 8 }, (_, i) => ({ competition_key: `s${i}`, state: "saved", card: { nama: `Simpan ${i}` }, roadmap: null }));

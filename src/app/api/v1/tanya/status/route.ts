@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { accountSession, accountUnavailable, privateHeaders } from "@/lib/account/http";
 import { credentialsAvailable } from "@/lib/tanya/credentials";
 import { publicProviders } from "@/lib/tanya/providers";
-import { gateFor, gateSummary, readConnection } from "@/lib/tanya/server";
+import { gateFor, gateSnapshot, gateSummary, readConnection } from "@/lib/tanya/server";
 
 export const dynamic = "force-dynamic";
 
@@ -17,7 +17,10 @@ export async function GET() {
       permissions: await gateSummary(gateFor(null), null),
     }, { headers: privateHeaders });
   }
-  const [stored, permissions] = await Promise.all([readConnection(session.client), gateSummary(gateFor(session.client), session.user.id)]);
+  const [stored, permissions] = await Promise.all([
+    readConnection(session.client),
+    gateSnapshot(session.client, session.user.id).then((gate) => gateSummary(gate, session.user.id)),
+  ]);
   if (!stored) return accountUnavailable();
   // An account that needs guardian consent cannot use a provider: a key left from before goes, and none can be added.
   const guardian = permissions.profil?.reason === "guardian_consent_required";

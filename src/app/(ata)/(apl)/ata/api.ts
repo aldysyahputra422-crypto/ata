@@ -68,7 +68,7 @@ export async function tanya(question: string, history: Riwayat, kategori: string
     });
     if (!res.ok || !res.body) {
       const e = (await res.json().catch(() => null))?.error;
-      const action = res.status === 409 ? "reconnect" : res.status === 401 ? "sign_in" : res.status === 429 ? "wait" : "retry";
+      const action = e?.code === "permission_changed" ? "retry" : res.status === 409 ? "reconnect" : res.status === 401 ? "sign_in" : res.status === 429 ? "wait" : "retry";
       return lapor(typeof e?.message === "string" ? { type: "error", code: String(e.code), message: e.message, retry_after_s: e.retry_after_s, action } : { type: "error", ...OFFLINE });
     }
     const reader = res.body.getReader();

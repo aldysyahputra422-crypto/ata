@@ -14,6 +14,7 @@ vi.mock("node:dns/promises", () => ({ lookup }));
 // The pinned transport opens real sockets; its own behaviour is covered in tanya-lib.test.ts.
 vi.mock("@/lib/tanya/pinned-http", () => ({ pinnedHttp: () => (input: string, init: RequestInit) => fetch(input, init) }));
 
+const CATEGORIES = ["profil", "akademik", "lomba", "tugas", "progres", "evaluasi", "ingatan", "dokumen"];
 const origin = "https://ata.example";
 const KEY = "sk-user-SECRET-abcd1234";
 const NOTE = "RAHASIA-AKUN";
@@ -22,7 +23,7 @@ const logs: string[] = [];
 
 type Db = {
   credential: Record<string, unknown> | null; taken: number; tests: number; limitAfter: number; runs: Record<string, unknown>[];
-  age: "adult" | "minor" | "unknown"; consent: "none" | "pending" | "verified" | "revoked" | "rejected"; gateError: boolean; gateCalls: number; categories: Record<string, boolean>; tables: string[]; active: boolean;
+  age: "adult" | "minor" | "unknown"; consent: "none" | "pending" | "verified" | "revoked" | "rejected"; gateError: boolean; gateCalls: number; snapshots: number; oneCall: boolean; asked: string[][]; categories: Record<string, boolean>; tables: string[]; active: boolean;
 };
 let db: Db;
 
@@ -48,6 +49,17 @@ function signedIn() {
     const ok = (data: unknown) => ({ data, error: null });
     if (name === "account_session_active") return ok(db.active);
     // The decision PR #26 takes in Postgres (ai_processing_gate): age and guardian consent first, then the category.
+    // Migration 0011: several decisions in one call, each taken exactly as can_process_ai takes it.
+    if (name === "can_process_ai_many") {
+      if (!db.oneCall) return { data: null, error: { code: "PGRST202" } };
+      db.snapshots += 1;
+      db.gateCalls += 1;
+      if (db.gateError) return { data: null, error: { code: "x" } };
+      const needsGuardian = db.age !== "adult" && !(db.age === "minor" && db.consent === "verified");
+      db.asked.push(args.p_categories as string[]);
+      return ok({ user_id: "user-a", decisions: Object.fromEntries(CATEGORIES.filter((c) => (args.p_categories as string[]).includes(c)).map((c) => [c, needsGuardian ? { allowed: false, reason: "guardian_consent_required" }
+        : db.categories[c] === true ? { allowed: true } : { allowed: false, reason: "permission_off" }])) });
+    }
     if (name === "can_process_ai") {
       db.gateCalls += 1;
       if (db.gateError) return { data: null, error: { code: "x" } };
@@ -102,7 +114,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
   logs.length = 0;
   for (const level of ["log", "info", "warn", "error", "debug"] as const) vi.spyOn(console, level).mockImplementation((...a) => { logs.push(a.map(String).join(" ")); });
-  db = { credential: null, taken: 0, tests: 0, limitAfter: 30, runs: [], age: "adult", consent: "none", gateError: false, gateCalls: 0, categories: {}, tables: [], active: true };
+  db = { credential: null, taken: 0, tests: 0, limitAfter: 30, runs: [], age: "adult", consent: "none", gateError: false, gateCalls: 0, snapshots: 0, oneCall: true, asked: [], categories: {}, tables: [], active: true };
   lookup.mockResolvedValue([{ address: "93.184.216.34", family: 4 }]);
   signedIn();
 });
@@ -567,6 +579,42 @@ describe("POST /api/v1/tanya/chat (FR-CCH-01, FR-BYOK-03)", () => {
     expect(db.runs.at(-1)).toMatchObject({ status: "stopped", error: "permission_revoked" });
   }, 15000);
 
+  it("stops a running answer when a category that only its earlier turns used is revoked, with permission_revoked", async () => {
+    const cookie = await connected();
+    db.categories = { lomba: true, progres: true };
+    let providerSignal: AbortSignal | undefined;
+    fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      providerSignal = init.signal ?? undefined;
+      const encoder = new TextEncoder();
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "Awal jawaban" } }] })}\n\n`));
+          init.signal?.addEventListener("abort", () => controller.error(init.signal?.reason ?? new DOMException("aborted", "AbortError")));
+        },
+      }));
+    });
+    // The question reads lomba; progres comes with the earlier turns only.
+    const response = await chat(request("/api/v1/tanya/chat", "POST", {
+      question: "Tolong review ideku", context_categories: ["progres"],
+      history: [{ role: "user", content: "Bagaimana progresku?" }, { role: "assistant", content: "Tiga langkah selesai." }],
+    }, cookie));
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    while (!text.includes("Awal jawaban")) text += decoder.decode((await reader.read()).value);
+    db.categories = { lomba: true };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value);
+    }
+    const out = text.split("\n\n").filter(Boolean).map((line) => JSON.parse(line.replace(/^data: /, "")));
+    expect(out.map((e) => e.type)).toEqual(["meta", "delta", "error"]);
+    expect(out[2]).toMatchObject({ code: "permission_revoked", categories: ["progres"] });
+    expect(providerSignal?.aborted).toBe(true);
+    expect(db.runs.at(-1)).toMatchObject({ status: "stopped", error: "permission_revoked" });
+  }, 15000);
+
   it("keeps no chat anywhere on the server: nothing logged, nothing stored, and the client code has no storage or analytics", async () => {
     const cookie = await connected();
     db.categories = { lomba: true };
@@ -682,5 +730,276 @@ describe("POST /api/v1/tanya/prompt (Mode Tanpa Key) and GET status", () => {
     signedOut();
     const out = await (await status()).json();
     expect(out).toMatchObject({ signed_in: false, connection: null, permissions: { profil: { allowed: false, reason: "signed_out" } } });
+  });
+});
+
+// Audit matrix (owner's request, 29 Nov 2026): every AI endpoint x every account state that needs guardian
+// consent. One test per cell. `path` runs each cell on the one-call gate (migration 0011) and on the
+// per-category fallback, so both give the same answers.
+describe("AI endpoint audit: an account that needs guardian consent (FR-AUTH-07)", () => {
+  const STATES = [
+    ["minor, consent pending", () => { db.age = "minor"; db.consent = "pending"; }],
+    ["minor, guardian declined", () => { db.age = "minor"; db.consent = "rejected"; }],
+    ["age unknown", () => { db.age = "unknown"; db.consent = "none"; }],
+  ] as const;
+  const PATHS = [["one-call gate", true], ["per-category fallback", false]] as const;
+  /** A key left in the session from before the account lost access (or planted some other way). */
+  const leftover = () => {
+    db.credential = { user_id: "user-a", session_id: "sess-a", connection_id: "conn-9", provider_id: "openai", base_url: null, model: "model-x", last4: "9876",
+      kek_version: 1, iv: "aXY=", ciphertext: "Y2lwaGVy", tag: "dGFn", wrapped_key: "d3JhcA==", expires_epoch: 1, expires_at: "2026-11-23T07:00:00Z" };
+  };
+  const METADATA = /9876|model-x|conn-9|provider_id|Y2lwaGVy|d3JhcA==/;
+  const personal = () => { db.categories = { profil: true, akademik: true, lomba: true, tugas: true, progres: true }; };
+  const ACCOUNT_TABLES = ["profiles", "user_competitions", "task_progress"];
+
+  for (const [path, oneCall] of PATHS) for (const [state, enter] of STATES) {
+    const cell = (what: string) => `${state} [${path}]: ${what}`;
+    const arrange = () => { db.oneCall = oneCall; personal(); leftover(); enter(); db.tables.length = 0; };
+
+    it(cell("cannot connect a key (POST /connections): 403, no provider call, nothing stored"), async () => {
+      arrange();
+      db.credential = null;
+      const response = await connect(request("/api/v1/connections", "POST", { provider_id: "openai", api_key: KEY, model: "model-x" }));
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe("guardian_consent_required");
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(db.credential).toBeNull();
+      expect(rpc.mock.calls.some((c) => c[0] === "ai_credential_put" || c[0] === "ai_credential_begin")).toBe(false);
+    });
+
+    it(cell("cannot send a key to a provider to list models (POST /connections/models): 403, no provider call"), async () => {
+      arrange();
+      const response = await listModels(request("/api/v1/connections/models", "POST", { provider_id: "openai", api_key: KEY }));
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe("guardian_consent_required");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it(cell("cannot read a stored credential, metadata included (GET /connections), and the key is deleted"), async () => {
+      arrange();
+      const response = await getConnection();
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      expect(JSON.parse(text)).toMatchObject({ connection: null, byok_available: false });
+      expect(text).not.toMatch(METADATA);
+      expect(db.credential).toBeNull();
+      expect(rpc.mock.calls.some((c) => c[0] === "ai_credential_get")).toBe(false);
+    });
+
+    it(cell("status shows no connection and no way to add one (GET /tanya/status), and the key is deleted"), async () => {
+      arrange();
+      const response = await status();
+      const text = await response.text();
+      const body = JSON.parse(text);
+      expect(body).toMatchObject({ signed_in: true, connection: null, byok_available: false });
+      expect(Object.values(body.permissions)).toEqual(Array(8).fill({ allowed: false, reason: "guardian_consent_required" }));
+      expect(text).not.toMatch(METADATA);
+      expect(text).not.toContain(NOTE);
+      expect(db.credential).toBeNull();
+      expect(db.tables.filter((t) => ACCOUNT_TABLES.includes(t))).toEqual([]);
+    });
+
+    it(cell("cannot use a provider (POST /tanya/chat): 403, the question is not sent, no account data is read, the key is deleted"), async () => {
+      arrange();
+      const taken = db.taken;
+      const response = await chat(request("/api/v1/tanya/chat", "POST", {
+        question: "Tolong review ideku", context_categories: ["lomba"], history: [{ role: "user", content: "hai" }, { role: "assistant", content: "halo" }],
+      }));
+      expect(response.status).toBe(403);
+      const text = await response.text();
+      expect(JSON.parse(text).error.code).toBe("guardian_consent_required");
+      expect(text).not.toContain(NOTE);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(db.tables).toEqual([]);
+      expect(db.runs).toEqual([]);
+      expect(db.taken).toBe(taken);
+      expect(db.credential).toBeNull();
+      // The ciphertext was never asked for.
+      expect(rpc.mock.calls.some((c) => c[0] === "ai_credential_get")).toBe(false);
+    });
+
+    it(cell("a prompt to copy (POST /tanya/prompt) carries no account or personal data, and reads none"), async () => {
+      arrange();
+      const response = await prompt(request("/api/v1/tanya/prompt", "POST", { question: "Tolong review ideku dan susun jadwal tugasku" }));
+      expect(response.status).toBe(200);
+      const text = await response.text();
+      const body = JSON.parse(text);
+      expect(body.mode).toBe("handoff");
+      expect(body.prompt).toContain("Tolong review ideku dan susun jadwal tugasku");
+      expect(text).not.toContain(NOTE);
+      expect(text).not.toMatch(METADATA);
+      expect(body.provenance.sources).toEqual([]);
+      expect(body.provenance.blocked.length).toBeGreaterThan(0);
+      expect(body.provenance.blocked.every((b: { reason: string }) => b.reason === "guardian_consent_required")).toBe(true);
+      // Nothing was read from the account, and no AI was called.
+      expect(db.tables.filter((t) => ACCOUNT_TABLES.includes(t))).toEqual([]);
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(db.runs).toEqual([expect.objectContaining({ p_mode: "handoff", p_categories: [], p_sources: [] })]);
+    });
+
+    it(cell("can still remove a key (DELETE /connections), which reveals nothing"), async () => {
+      arrange();
+      const response = await disconnect(request("/api/v1/connections", "DELETE"));
+      const text = await response.text();
+      expect(JSON.parse(text)).toEqual({ connection: null });
+      expect(text).not.toMatch(METADATA);
+      expect(db.credential).toBeNull();
+    });
+
+    it(cell("an answer that is streaming stops when the account enters this state, with permission_revoked"), async () => {
+      db.oneCall = oneCall;
+      db.age = "minor"; db.consent = "verified"; db.categories = { lomba: true };
+      const cookie = await connected();
+      let providerSignal: AbortSignal | undefined;
+      fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+        providerSignal = init.signal ?? undefined;
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "Awal jawaban" } }] })}\n\n`));
+            init.signal?.addEventListener("abort", () => controller.close());
+          },
+        }));
+      });
+      const response = await chat(request("/api/v1/tanya/chat", "POST", { question: "Tolong review ideku" }, cookie));
+      const reader = response.body!.getReader();
+      const decoder = new TextDecoder();
+      let text = "";
+      while (!text.includes("Awal jawaban")) text += decoder.decode((await reader.read()).value);
+      enter();
+      const sentBefore = fetchMock.mock.calls.length;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        text += decoder.decode(value);
+      }
+      const out = text.split("\n\n").filter(Boolean).map((line) => JSON.parse(line.replace(/^data: /, "")));
+      expect(out.map((e) => e.type)).toEqual(["meta", "delta", "error"]);
+      expect(out.at(-1)).toMatchObject({ code: "permission_revoked", guardian: true, partial: false });
+      expect(providerSignal?.aborted).toBe(true);
+      expect(fetchMock.mock.calls.length).toBe(sentBefore);
+      expect(db.runs.at(-1)).toMatchObject({ status: "stopped", error: "permission_revoked" });
+    }, 15000);
+  }
+
+  it("signed out: no AI endpoint gives a connection, a provider call or account data", async () => {
+    signedOut();
+    leftover();
+    for (const response of [
+      await connect(request("/api/v1/connections", "POST", { provider_id: "openai", api_key: KEY, model: "model-x" })),
+      await listModels(request("/api/v1/connections/models", "POST", { provider_id: "openai", api_key: KEY })),
+      await getConnection(),
+      await disconnect(request("/api/v1/connections", "DELETE")),
+      await chat(request("/api/v1/tanya/chat", "POST", { question: "Tolong review ideku" })),
+    ]) expect(response.status).toBe(401);
+    const state = await (await status()).text();
+    expect(JSON.parse(state)).toMatchObject({ signed_in: false, connection: null, byok_available: false });
+    expect(state).not.toMatch(METADATA);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.tables).toEqual([]);
+  });
+});
+
+describe("cost of the gate (owner's request, 29 Nov 2026)", () => {
+  // The stream is held open for two 2-second checks, then ends normally.
+  const twoChecks = async (oneCall: boolean, categories: Record<string, boolean>, question: string) => {
+    db.oneCall = oneCall;
+    db.categories = categories;
+    const cookie = await connected();
+    fetchMock.mockImplementationOnce(async () => new Response(new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "Jawaban [S1]." } }] })}\n\n`));
+        setTimeout(() => {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`));
+          controller.close();
+        }, 4600);
+      },
+    })));
+    const response = await chat(request("/api/v1/tanya/chat", "POST", { question }, cookie));
+    const reader = response.body!.getReader();
+    await reader.read();
+    const before = { gate: db.gateCalls, snapshots: db.snapshots };
+    let text = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += new TextDecoder().decode(value);
+    }
+    expect(text).toContain('"type":"done"');
+    return { gate: db.gateCalls - before.gate, snapshots: db.snapshots - before.snapshots };
+  };
+
+  it("one database call per 2-second check on the one-call gate, whatever the number of categories", async () => {
+    expect(await twoChecks(true, { lomba: true, tugas: true, progres: true }, "Tolong review ideku dan susun jadwal tugasku")).toEqual({ gate: 2, snapshots: 2 });
+  }, 20000);
+
+  it("one call per category plus one per 2-second check on the per-category fallback", async () => {
+    const { gate, snapshots } = await twoChecks(false, { lomba: true, tugas: true, progres: true }, "Tolong review ideku dan susun jadwal tugasku");
+    expect(snapshots).toBe(0);
+    // Two checks, each: one call per category the answer depends on, plus one for guardian consent.
+    expect(gate).toBeGreaterThanOrEqual(2 * 2);
+    expect(gate % 2).toBe(0);
+  }, 20000);
+
+  it("a whole request before the answer starts asks the one-call gate twice: at the start and right before dispatch", async () => {
+    db.categories = { lomba: true };
+    const cookie = await connected();
+    const before = db.gateCalls;
+    fetchMock.mockResolvedValueOnce(answer("Idemu kuat [S1]."));
+    await events(await chat(request("/api/v1/tanya/chat", "POST", { question: "Tolong review ideku", context_categories: ["lomba"] }, cookie)));
+    expect(db.gateCalls - before).toBe(2);
+    const statusBefore = db.gateCalls;
+    await status();
+    expect(db.gateCalls - statusBefore).toBe(1);
+  });
+
+  it("a category switched off after its data was read, before dispatch: the question is not sent", async () => {
+    db.categories = { lomba: true };
+    const cookie = await connected();
+    const original = from.getMockImplementation()!;
+    from.mockReset();
+    from.mockImplementation((name: string) => {
+      if (name === "user_competitions") db.categories = {};
+      return original(name);
+    });
+    const response = await chat(request("/api/v1/tanya/chat", "POST", { question: "Tolong review ideku" }, cookie));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("permission_changed");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.runs).toEqual([]);
+  });
+
+  it("a category that only the earlier turns used, switched off while the prompt was prepared: the history is not sent", async () => {
+    db.categories = { lomba: true, progres: true };
+    const cookie = await connected();
+    const original = from.getMockImplementation()!;
+    from.mockReset();
+    from.mockImplementation((name: string) => {
+      // The question itself reads lomba only; progres belongs to the earlier turns and is switched off meanwhile.
+      if (name === "user_competitions") db.categories = { lomba: true };
+      return original(name);
+    });
+    const response = await chat(request("/api/v1/tanya/chat", "POST", {
+      question: "Tolong review ideku", context_categories: ["progres"],
+      history: [{ role: "user", content: "Bagaimana progresku?" }, { role: "assistant", content: `Tentang ${NOTE}-progres` }],
+    }, cookie));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("permission_changed");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.runs).toEqual([]);
+  });
+
+  it("an answer for another account than the request's is no answer", async () => {
+    db.categories = { lomba: true };
+    const cookie = await connected();
+    const original = rpc.getMockImplementation()!;
+    rpc.mockImplementation(async (name: string, args?: Record<string, unknown>) => {
+      const result = await original(name, args);
+      return name === "can_process_ai_many" ? { data: { ...(result.data as object), user_id: "user-b" }, error: null } : result;
+    });
+    const response = await chat(request("/api/v1/tanya/chat", "POST", { question: "Tolong review ideku" }, cookie));
+    expect(response.status).toBe(503);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
