@@ -526,6 +526,9 @@ describe("0010 guardian hardening (FR-AUTH-07): routes on the real SQL in PGlite
       ]);
       current.user = null;
       expect(await (await guardianLookup(send("POST", "/api/v1/consent/guardian/lookup", { token: second }))).json()).toMatchObject({ deletion_request: { status: "recorded" } });
+      // the student can still ask either of them again, but not an inbox that asked for nothing
+      expect(await request(a, "tok-3", "orang-ketiga@contoh.id")).toEqual({ error: "guardian_mismatch" });
+      expect((await request(a, "tok-4", "wali-lain@contoh.id")).id).toEqual(expect.any(String));
       // each takes back its own, and only its own
       expect((await deletion(second, "cancel")).status).toBe(200);
       expect((await deletion(second, "cancel")).status).toBe(404);
@@ -568,6 +571,82 @@ describe("0010 guardian hardening (FR-AUTH-07): routes on the real SQL in PGlite
       ]);
       expect(await rows("select count(*)::int as n from auth.users")).toEqual([{ n: 2 }]);
     });
+  });
+});
+
+describe("0010 age_status: same answers as 0008, without reading the timezone catalog for a known name (PGlite)", () => {
+  const pg = new PGlite();
+  const zones = ["Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura", "UTC", "Pacific/Kiritimati", "Etc/GMT+12", "Etc/GMT-14", "America/New_York",
+    "Asia/Kolkata", "Australia/Lord_Howe", "Pacific/Chatham", "Europe/London"];
+  const invalid = [null, "", " ", "Mars/Phobos", "asia/jakarta", " Asia/Jakarta", "Asia/Jakarta ", "UTC+25", "+07:00", "WIB", "'; drop table public.profiles; --"];
+  // around an 18th birthday on 29 November 2026 (and a leap-day one), at instants where the zones disagree on the date
+  const instants = ["2026-11-27 23:59:59+00", "2026-11-28 09:59:59+00", "2026-11-28 10:00:00+00", "2026-11-28 16:59:59+00", "2026-11-28 17:00:00+00",
+    "2026-11-29 00:00:00+00", "2026-11-29 11:59:59+00", "2026-11-29 12:00:00+00", "2026-11-30 12:00:00+00", "2026-12-31 23:30:00+00",
+    "2027-01-01 00:30:00+00", "2026-02-28 20:00:00+00", "2026-03-01 05:00:00+00", "2024-02-29 03:00:00+00"];
+  const compare = `
+    select count(*)::int as n, count(*) filter (where public.age_status(d, y, z, t) is distinct from public.age_status_0008(d, y, z, t))::int as differ,
+           count(distinct public.age_status(d, y, z, t))::int as answers
+      from unnest($1::text[]) z, unnest($2::timestamptz[]) t, unnest($3::date[]) d, unnest($4::numeric[]) y`;
+
+  beforeAll(async () => {
+    await pg.exec(boot);
+    for (const file of files.filter((name) => name <= "0010_guardian_hardening.sql")) await pg.exec(sql(file));
+    const old = sql("0008_guardian_consent.sql");
+    const from = old.indexOf("create function public.age_status(");
+    await pg.exec(old.slice(from, old.indexOf("$$;", from) + 3).replace("public.age_status(", "public.age_status_0008("));
+  }, 120_000);
+  afterAll(() => pg.close());
+
+  // 0008's definition costs about 15 ms a call here, so the samples are chosen rather than exhaustive
+  const boundary = instants.slice(0, 9);
+  const newYear = instants.slice(9, 11);
+  const leap = instants.slice(11);
+  const run = async (z: (string | null)[], t: string[], d: (string | null)[], y: (number | null)[]) => {
+    const r = (await pg.query<{ n: number; differ: number; answers: number }>(compare, [z, t, d, y])).rows[0];
+    expect(r.n).toBe(z.length * t.length * d.length * y.length);
+    expect(r.differ).toBe(0);
+    return r.answers;
+  };
+
+  it("gives 0008's answer for every sampled zone, instant, birth date and birth year", async () => {
+    // the 18th birthday: the day before, the day, the day after, in every zone at every instant around it
+    expect(await run(zones, boundary, ["2008-11-28", "2008-11-29", "2008-11-30"], [null])).toBe(2);
+    // leap-day and 1 March birthdays; a birth date wins over a birth year sent with it
+    expect(await run(zones, leap, ["2008-02-29", "2006-02-28", "2006-03-01"], [null, 2009])).toBe(2);
+    // accounts that only have a birth year, across a new year; and no age at all
+    expect(await run(zones, newYear, [null], [null, 2007, 2008, 2009])).toBe(3);
+  }, 120_000);
+
+  it("takes whatever is not a timezone name as Asia/Jakarta, exactly as 0008 does", async () => {
+    const t = [boundary[3], boundary[4], newYear[0], newYear[1]];
+    await run(invalid, t, ["2008-11-29"], [null, 2008]);
+    await run(invalid, t, [null], [2008]);
+    const jakarta = (await pg.query<{ differ: number }>(`
+      select count(*) filter (where public.age_status(d, y, z, t) is distinct from public.age_status(d, y, 'Asia/Jakarta', t))::int as differ
+        from unnest($1::text[]) z, unnest($2::timestamptz[]) t, unnest($3::date[]) d, unnest($4::numeric[]) y`, [invalid, t, [null, "2008-11-29"], [2008]])).rows[0];
+    expect(jakarta.differ).toBe(0);
+  }, 120_000);
+
+  it("knows every name the server knows, and still honours one that is missing from its table", async () => {
+    const missing = (await pg.query<{ n: number }>("select count(*)::int as n from pg_catalog.pg_timezone_names c where not exists (select 1 from public.timezone_names where name = c.name)")).rows[0];
+    expect(missing.n).toBe(0);
+    // 16:59:59 UTC on the 28th is already the 29th (the birthday) on Kiritimati, still the 28th in Jakarta
+    const at = "2026-11-28 16:59:59+00";
+    const ask = async () => (await pg.query<{ r: string }>("select public.age_status('2008-11-29', null, 'Pacific/Kiritimati', $1) as r", [at])).rows[0].r;
+    expect(await ask()).toBe("adult");
+    await pg.exec("delete from public.timezone_names where name = 'Pacific/Kiritimati'");
+    expect(await ask()).toBe("adult");
+    // a name left in the table that the server cannot use falls back instead of failing
+    await pg.exec("insert into public.timezone_names values ('Mars/Phobos')");
+    expect((await pg.query<{ r: string }>("select public.age_status('2008-11-29', null, 'Mars/Phobos', $1) as r", [at])).rows[0].r).toBe("minor");
+  });
+
+  it("is a table no role can read or write; only the database's own functions use it", async () => {
+    for (const role of ["anon", "authenticated", "service_role"]) {
+      await pg.exec(`set role ${role}`);
+      await expect(pg.query("select 1 from public.timezone_names limit 1")).rejects.toThrow(/permission denied/);
+      await pg.exec("reset role");
+    }
   });
 });
 

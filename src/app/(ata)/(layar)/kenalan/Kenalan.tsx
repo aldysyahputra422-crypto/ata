@@ -112,12 +112,17 @@ export function Kenalan() {
     );
   }
 
-  // finishing changes the profile on the server, so the version an edit made right after it must carry is read again
+  // Finishing changes the profile on the server, so the version an edit made right after it must carry is read
+  // again, together with the answers that version holds: the profile may have been edited elsewhere meanwhile.
   const selesaikan = async () => {
     const r = await selesaikanOnboarding();
     if (r.ok) {
       const p = await bacaProfil();
-      if (p.ok) versi.current = p.data.profile.updated_at;
+      if (p.ok) {
+        setD(dariProfil(p.data.profile));
+        versi.current = p.data.profile.updated_at;
+        jamTersimpan.current = p.data.profile.weekly_hours;
+      }
     }
     return r;
   };

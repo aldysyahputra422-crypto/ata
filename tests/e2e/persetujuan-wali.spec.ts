@@ -226,6 +226,29 @@ test.describe("kenalan: an account under 18 needs its guardian", () => {
     expect(s.kirim.filter((k) => k.url === "profile").at(-1)?.body).toMatchObject({ display_name: "Raka B" });
   });
 
+  test("answers saved elsewhere while the guardian step was open are the ones shown after finishing, not written over", async ({ page }) => {
+    const s = await akun(page, { hampir: true });
+    await page.goto("/kenalan");
+    await page.getByRole("radio", { name: "5–7 jam" }).click();
+    await page.getByRole("button", { name: "Selesai" }).click();
+    await expect(page.getByRole("heading", { name: "Persetujuan orang tua/wali" })).toBeVisible();
+    await page.getByLabel("Nama orang tua/wali").fill("Bu Sari");
+    await page.getByLabel("Email orang tua/wali").fill("sari@contoh.id");
+    await page.locator("#kirimWali").click();
+    // meanwhile: the name is changed from Profil on another tab, and the guardian confirms
+    await page.evaluate(async () => {
+      const lama = await (await fetch("/api/v1/profile")).json();
+      await fetch("/api/v1/profile", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ display_name: "Raka Baru", if_updated_at: lama.profile.updated_at }) });
+    });
+    await expect(page.locator("#periksaWali")).toBeVisible();
+    s.status = "verified";
+    await page.locator("#periksaWali").click();
+    await page.locator("#lanjut").click();
+    await expect(page.getByRole("heading", { name: /Selesai, Raka Baru/ })).toBeVisible();
+    await page.locator("#ulangOnboard").click();
+    await expect(page.locator("#jawab")).toHaveValue("Raka Baru");
+  });
+
   test("a form filled before the guardian confirmed cannot save the old date: the server refuses it and the screen starts again from the server", async ({ page }) => {
     const s = await akun(page, { hampir: true });
     await page.goto("/kenalan");

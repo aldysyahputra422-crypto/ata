@@ -7,7 +7,54 @@
 --   5. Deletion requests get their own table and their own paths (guardian link kept after a refusal; the account
 --      from Profil). They are recorded and traceable. Nothing is scheduled and nothing deletes an account:
 --      the purge function of 0008 is removed and no due date is stored or shown any more.
+--   6. age_status no longer reads pg_timezone_names on every call (the view reads the server's timezone files each
+--      time, and the AI gate evaluates age on every check): valid names are looked up in a table instead.
 -- public.guardian_consents keeps its name and its status column (0009 has a trigger on it); two columns are added.
+
+-- The timezone names this server knows, copied once. Only age_status reads it; no role has any access.
+create table public.timezone_names (name text primary key);
+alter table public.timezone_names enable row level security;
+revoke all on public.timezone_names from public, anon, authenticated, service_role;
+insert into public.timezone_names (name) select name from pg_catalog.pg_timezone_names;
+
+-- Same answers as 0008's age_status. A name in the table is taken as valid without reading the catalog; any
+-- other value is still checked against pg_timezone_names (so a zone the server learns later is honoured, at the
+-- old cost), and whatever is not a timezone name, or cannot be used after all, means Asia/Jakarta as before.
+create or replace function public.age_status(p_birth_date date, p_birth_year numeric, p_timezone text, p_at timestamptz default now())
+returns text
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  today date;
+  known boolean;
+begin
+  -- two separate checks, in this order: the catalog is only read for a name the table does not have
+  if p_timezone is null then
+    known := false;
+  elsif exists (select 1 from public.timezone_names where name = p_timezone) then
+    known := true;
+  else
+    known := exists (select 1 from pg_catalog.pg_timezone_names where name = p_timezone);
+  end if;
+  if known then
+    begin
+      today := (p_at at time zone p_timezone)::date;
+    exception when others then
+      today := null;
+    end;
+  end if;
+  today := coalesce(today, (p_at at time zone 'Asia/Jakarta')::date);
+  return case
+    when p_birth_date is not null then
+      case when extract(year from age(today, p_birth_date)) >= 18 then 'adult' else 'minor' end
+    when p_birth_year is not null then
+      case when extract(year from today)::numeric - p_birth_year >= 19 then 'adult' else 'minor' end
+    else 'unknown'
+  end;
+end;
+$$;
 
 alter table public.guardian_consents
   add column deletion_token_hash text unique check (deletion_token_hash ~ '^[0-9a-f]{64}$'),
@@ -461,10 +508,12 @@ begin
     return jsonb_build_object('error', 'validation');
   end if;
   if public.guardian_consent_verified(p_user_id) then return jsonb_build_object('error', 'already_verified'); end if;
-  -- while a guardian's deletion request is open, only that guardian can be asked again: another inbox must not
-  -- be able to cancel it
+  -- while guardians' deletion requests are open, only a guardian who has one can be asked again: an inbox
+  -- that asked for nothing must not be able to answer in their place
   if exists (select 1 from public.account_deletion_requests where user_id = p_user_id and status = 'recorded'
-      and requested_by = 'guardian' and guardian_contact_hash <> p_contact_hash) then
+      and requested_by = 'guardian')
+    and not exists (select 1 from public.account_deletion_requests where user_id = p_user_id and status = 'recorded'
+      and requested_by = 'guardian' and guardian_contact_hash = p_contact_hash) then
     return jsonb_build_object('error', 'guardian_mismatch');
   end if;
   if (select count(*) from public.guardian_consents
