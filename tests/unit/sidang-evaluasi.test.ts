@@ -154,4 +154,11 @@ describe("sidang evaluasi", () => {
     const label = nilai("Metode: wawancara dengan 12 siswa kelas XI.", k).kriteria[0];
     expect(label.bukti.map((b) => b.teks)).toEqual(["Metode: wawancara dengan 12 siswa kelas XI."]);
   });
+
+  it("a terse bibliography entry still counts as a bibliography and a source", () => {
+    const k = [{ nama: "Penyajian", bobot: 100 }];
+    const e = nilai("Kantin kami boros listrik.\nDaftar Pustaka\nBadan Bahasa. 2016. KBBI.", k);
+    expect(e.kriteria[0].kelemahan.map((w) => w.masalah)).not.toContain("Tidak ada daftar pustaka atau referensi.");
+    expect(e.batasTotal ?? "").not.toMatch(/maksimal 59/);
+  });
 });

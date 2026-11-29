@@ -56,7 +56,8 @@ const RE_JUDUL = /^(judul|pendahuluan|latar belakang|rumusan masalah|tujuan|meto
 // a "Daftar Pustaka"/"Referensi" heading counts only when an entry follows it
 const adaPustaka = (kalimat: Kalimat[]) => {
   const i = kalimat.findIndex((x) => /^(daftar pustaka|referensi)\b/i.test(x.teks));
-  return i >= 0 && kalimat.slice(i + 1).some((x) => !judulBagian(x.teks) && hitungKata(x.teks) >= 3);
+  // entries like "Badan Bahasa. 2016. KBBI." split into short pieces, so count the words of everything after the heading
+  return i >= 0 && kalimat.slice(i + 1).filter((x) => !judulBagian(x.teks)).reduce((n, x) => n + hitungKata(x.teks), 0) >= 3;
 };
 // a heading is a bare label line: no punctuation, numbers or explanation after it (so "Metode: wawancara 12 siswa" is content)
 const judulBagian = (t: string) => RE_JUDUL.test(t) && !/[.!?:;,\d]/.test(t.trim()) && t.trim().split(/\s+/).length <= 10;
