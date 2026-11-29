@@ -223,7 +223,13 @@ export function SidangJuri() {
         />
       )}
       {draf.langkah === "hasil" && draf.sesi && draf.sesi.status === "selesai" && (
-        <Hasil sesi={draf.sesi} ke={ke} ulang={() => { ubah({ seed: draf.seed + 1, sesi: null }); ke("panel"); }} />
+        <Hasil sesi={draf.sesi} ke={ke} ulang={() => {
+          const s = draf.sesi;
+          if (!s) return;
+          // re-run the work this result was for, which may be an older one opened from history
+          ubah({ seed: draf.seed + 1, sesi: null, lomba: s.lomba, karya: s.karya ?? "", juknisTeks: s.juknisTeks ?? "", contohId: s.contohId ?? null });
+          ke("panel");
+        }} />
       )}
       {((draf.langkah === "sesi" && (!draf.sesi || draf.sesi.status === "selesai")) || (draf.langkah === "hasil" && (!draf.sesi || draf.sesi.status !== "selesai"))) && (
         <section className="view">
