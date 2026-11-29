@@ -498,6 +498,40 @@ describe("0010 guardian hardening (FR-AUTH-07): routes on the real SQL in PGlite
       expect(await rows("select count(*)::int as n from public.account_deletion_requests")).toEqual([{ n: 0 }]);
     });
 
+    it("keeps an old deletion link dead after the consent verified since then has been revoked", async () => {
+      await seed(a, MINOR);
+      await request(a, "tok-1");
+      const link = (await answer("tok-1", false)).body.deletion_token as string;
+      await request(a, "tok-2", "wali-lain@contoh.id");
+      expect((await answer("tok-2", true)).status).toBe(200);
+      expect(await rows("select count(deletion_token_hash)::int as n from public.guardian_consents")).toEqual([{ n: 0 }]);
+      await as(a);
+      expect(await call("public.revoke_guardian_consent()")).toMatchObject({ status: "revoked" });
+      current.user = null;
+      expect((await guardianLookup(send("POST", "/api/v1/consent/guardian/lookup", { token: link }))).status).toBe(404);
+      expect((await deletion(link, "request")).status).toBe(404);
+      expect(await rows("select count(*)::int as n from public.account_deletion_requests")).toEqual([{ n: 0 }]);
+    });
+
+    it("records each guardian inbox's request on its own: the second one is not answered with the first one's", async () => {
+      await seed(a, MINOR);
+      await request(a, "tok-1");
+      const first = (await answer("tok-1", false)).body.deletion_token as string;
+      await request(a, "tok-2", "wali-lain@contoh.id");
+      const second = (await answer("tok-2", false)).body.deletion_token as string;
+      expect((await deletion(first, "request")).status).toBe(200);
+      expect((await deletion(second, "request")).status).toBe(200);
+      expect(await rows("select requested_by, status from public.account_deletion_requests")).toEqual([
+        { requested_by: "guardian", status: "recorded" }, { requested_by: "guardian", status: "recorded" },
+      ]);
+      current.user = null;
+      expect(await (await guardianLookup(send("POST", "/api/v1/consent/guardian/lookup", { token: second }))).json()).toMatchObject({ deletion_request: { status: "recorded" } });
+      // each takes back its own, and only its own
+      expect((await deletion(second, "cancel")).status).toBe(200);
+      expect((await deletion(second, "cancel")).status).toBe(404);
+      expect(await (await guardianLookup(send("POST", "/api/v1/consent/guardian/lookup", { token: first }))).json()).toMatchObject({ deletion_request: { status: "recorded" } });
+    });
+
     it("records a deletion asked for with the refusal, without a date, and drops it if that guardian later consents", async () => {
       await seed(a, MINOR);
       await request(a, "tok-1");
@@ -561,13 +595,24 @@ describe("0010 migration and rollback (PGlite)", () => {
     await pg.query("select public.record_guardian_consent_delivery($1, true, 'ref')", [made.id]);
     await pg.query("select public.confirm_guardian_consent($1, false, null, null, true)", [sha("t")]);
     await pg.exec("reset role");
+    // b's guardian asked and took it back twice (two consent rows), then asked a third time
+    await pg.query("update public.profiles set display_name = 'Dewi', jenjang = 'SMA/SMK', birth_date = $2 where user_id = $1", [b, MINOR]);
+    for (const [i, cancelled] of [true, true, false].entries()) {
+      await pg.query(`insert into public.guardian_consents (user_id, guardian_name, guardian_contact_hash, guardian_contact_masked, version, scope, token_expires_at, status, declined_at, deletion_requested_at, deletion_due_at, deletion_cancelled_at)
+        values ($1, 'Pak Budi', $2, 'b***@contoh.id', 'v1', array['profil'], now(), 'declined', now(), now() - $3 * interval '1 day', now() + interval '7 days', case when $4 then now() end)`, [b, sha("budi@contoh.id"), 3 - i, cancelled]);
+    }
     const before = await shape(pg);
     const counts = "select (select count(*)::int from auth.users) as users, (select count(*)::int from public.profiles) as profiles, (select count(*)::int from public.guardian_consents) as consents, (select count(*)::int from public.audit_log) as audit";
     const kept = (await pg.query(counts)).rows;
 
     await pg.exec(sql(files.find((name) => name.startsWith("0010"))!));
     expect((await pg.query(counts)).rows).toEqual(kept);
-    expect((await pg.query("select user_id, requested_by, status from public.account_deletion_requests")).rows).toEqual([{ user_id: a, requested_by: "guardian", status: "recorded" }]);
+    expect((await pg.query("select user_id, requested_by, status from public.account_deletion_requests order by user_id, requested_at")).rows).toEqual([
+      { user_id: a, requested_by: "guardian", status: "recorded" },
+      // every cancellation b's guardian made is kept as history
+      { user_id: b, requested_by: "guardian", status: "cancelled" }, { user_id: b, requested_by: "guardian", status: "cancelled" },
+      { user_id: b, requested_by: "guardian", status: "recorded" },
+    ]);
     expect((await pg.query("select relrowsecurity from pg_class where relname = 'account_deletion_requests'")).rows).toEqual([{ relrowsecurity: true }]);
     expect((await pg.query("select count(*)::int as n from pg_proc where proname = 'purge_guardian_requested_deletions'")).rows).toEqual([{ n: 0 }]);
     expect(await shape(pg)).not.toEqual(before);
@@ -576,13 +621,13 @@ describe("0010 migration and rollback (PGlite)", () => {
     expect(await shape(pg)).toEqual(before);
     // what 0008 had stored is still there, and 0008's functions answer again
     expect((await pg.query(counts)).rows).toEqual(kept);
-    expect((await pg.query("select count(deletion_requested_at)::int as n from public.guardian_consents")).rows).toEqual([{ n: 1 }]);
+    expect((await pg.query("select count(deletion_requested_at)::int as n from public.guardian_consents")).rows).toEqual([{ n: 4 }]);
     await pg.exec("set role service_role");
     expect((await pg.query<{ r: Result }>("select public.purge_guardian_requested_deletions() as r")).rows[0].r).toEqual({ deleted: 0 });
     await pg.exec("reset role");
     // and 0010 applies again on top
     await pg.exec(sql(files.find((name) => name.startsWith("0010"))!));
-    expect((await pg.query("select count(*)::int as n from public.account_deletion_requests")).rows).toEqual([{ n: 1 }]);
+    expect((await pg.query("select count(*)::int as n from public.account_deletion_requests")).rows).toEqual([{ n: 4 }]);
     await pg.close();
   }, 60000);
 });

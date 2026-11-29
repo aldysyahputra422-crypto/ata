@@ -28,7 +28,9 @@ create table public.account_deletion_requests (
   check ((requested_by = 'guardian') = (guardian_contact_hash is not null)),
   check ((status = 'cancelled') = (cancelled_at is not null and cancelled_by is not null))
 );
-create unique index account_deletion_requests_one_open_idx on public.account_deletion_requests (user_id, requested_by)
+-- one open request per account and requester: the student, and each guardian inbox on its own
+create unique index account_deletion_requests_one_open_idx
+  on public.account_deletion_requests (user_id, requested_by, coalesce(guardian_contact_hash, ''))
   where status = 'recorded';
 create index account_deletion_requests_user_at_idx on public.account_deletion_requests (user_id, requested_at);
 
@@ -47,13 +49,18 @@ insert into public.account_deletion_requests
   select g.user_id, 'guardian', case when g.deletion_cancelled_at is null then 'recorded' else 'cancelled' end,
     g.id, g.guardian_contact_hash, g.deletion_requested_at, g.deletion_cancelled_at,
     case when g.deletion_cancelled_at is not null then 'guardian' end
-  from (select distinct on (user_id, deletion_cancelled_at is null) * from public.guardian_consents
-    where deletion_requested_at is not null order by user_id, deletion_cancelled_at is null, deletion_requested_at) g;
+  from (select * from public.guardian_consents where deletion_requested_at is not null and deletion_cancelled_at is not null
+    union all
+    -- every cancelled request is history and is kept; of the open ones, the earliest per guardian inbox
+    (select distinct on (user_id, guardian_contact_hash) * from public.guardian_consents
+      where deletion_requested_at is not null and deletion_cancelled_at is null
+      order by user_id, guardian_contact_hash, deletion_requested_at)) g;
 
 -- No automatic deletion exists until the Product Owner approves one: the function that carried it out goes.
 drop function public.purge_guardian_requested_deletions();
 
--- One open request per account and requester; asking again returns the one that is open.
+-- One open request per account and requester (each guardian inbox counts as its own requester); asking again
+-- returns the one that is open.
 create function public.record_account_deletion_request(p_user_id uuid, p_by text, p_consent_id uuid, p_contact_hash text)
 returns uuid
 language plpgsql
@@ -63,7 +70,8 @@ declare
   request_id uuid;
 begin
   select id into request_id from public.account_deletion_requests
-    where user_id = p_user_id and requested_by = p_by and status = 'recorded';
+    where user_id = p_user_id and requested_by = p_by and status = 'recorded'
+      and guardian_contact_hash is not distinct from p_contact_hash;
   if found then return request_id; end if;
   insert into public.account_deletion_requests (user_id, requested_by, guardian_consent_id, guardian_contact_hash)
     values (p_user_id, p_by, p_consent_id, p_contact_hash) returning id into request_id;
@@ -234,6 +242,9 @@ begin
     update public.guardian_consents set status = 'verified', verified_at = now(), verification_method = 'guardian_email_link',
       verifier_name = btrim(p_verifier_name), verifier_declaration = 'parent_or_legal_guardian',
       token_hash = null, revoke_token_hash = p_revoke_token_hash where id = c.id;
+    -- deletion links kept from earlier refusals end for good: they must not work again once this consent ends
+    update public.guardian_consents set deletion_token_hash = null, deletion_token_expires_at = null
+      where user_id = c.user_id and deletion_token_hash is not null;
     -- a guardian who now agrees withdraws an earlier request to delete the account
     update public.account_deletion_requests set status = 'cancelled', cancelled_at = now(), cancelled_by = 'guardian'
       where user_id = c.user_id and status = 'recorded' and requested_by = 'guardian'
