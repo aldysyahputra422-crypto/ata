@@ -41,8 +41,18 @@ language plpgsql
 security definer set search_path = ''
 as $$
 declare
-  decision jsonb := public.ai_processing_gate(new.user_id, 'profil');
+  decision jsonb;
 begin
+  -- A new key and the end of guardian consent must not pass each other: every change of consent or birth date
+  -- holds the account's profile row (for update, 0008/0010) while it deletes the account's keys. A new row takes
+  -- the same row for share before asking the gate, so either this insert sees the change and is refused, or the
+  -- change waits for this insert and deletes the key. It never waits (nowait), so it cannot deadlock with a change
+  -- that is waiting for this session's rows: the insert fails instead and the key is not stored. An update needs
+  -- no lock: its row is already visible to the change, which deletes it.
+  if tg_op = 'INSERT' then
+    perform 1 from public.profiles where user_id = new.user_id for share nowait;
+  end if;
+  decision := public.ai_processing_gate(new.user_id, 'profil');
   if coalesce((decision ->> 'allowed')::boolean, false) or decision ->> 'reason' = 'permission_off' then
     return new;
   end if;
