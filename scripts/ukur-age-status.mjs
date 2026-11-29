@@ -36,12 +36,16 @@ print("PGlite", lite);
 
 const container = process.argv[2];
 if (container) {
-  const psql = (sql) => execFileSync("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-qAt", "-F", " ", "-v", "ON_ERROR_STOP=1"], { input: sql }).toString();
-  psql(`drop database if exists ukur_age_status; create database ukur_age_status;`);
-  const inDb = (sql) => execFileSync("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", "ukur_age_status", "-qAt", "-F", " ", "-v", "ON_ERROR_STOP=1"], { input: sql }).toString();
-  inDb(setup);
-  inDb(query[0]);
-  const version = inDb("show server_version").trim();
-  print(`Postgres ${version} (docker lokal)`, query.map((q) => inDb(q).trim().split(" ")));
-  psql(`drop database ukur_age_status;`);
+  // a database of its own, under a name nothing else has; an existing one is never dropped
+  const name = `ukur_age_status_${Date.now()}_${process.pid}`;
+  const psql = (sql, database = "postgres") => execFileSync("docker", ["exec", "-i", container, "psql", "-U", "postgres", "-d", database, "-qAt", "-F", " ", "-v", "ON_ERROR_STOP=1"], { input: sql }).toString();
+  psql(`create database ${name};`);
+  try {
+    psql(setup, name);
+    psql(query[0], name);
+    const version = psql("show server_version", name).trim();
+    print(`Postgres ${version} (docker lokal)`, query.map((q) => psql(q, name).trim().split(" ")));
+  } finally {
+    psql(`drop database ${name};`);
+  }
 }
