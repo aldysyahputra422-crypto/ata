@@ -380,5 +380,6 @@ Berkas di `src/lib/prototype/` berikut tidak lagi sama dengan `ata-prototype` sa
 ## Sidang Juri (`/sidang`)
 
 - Markup dan kelas `sj-*` dari prototipe `sidang/ui/*.js`; CSS `src/styles/prototype/sidang/sidang.css` tidak diubah, tambahan produksi di `src/app/(ata)/(apl)/sidang/sidang-apl.css`. Logika `src/lib/prototype/sidang/` dipakai apa adanya.
+- Dibuka dari Tanya Ata dan dari "Latihan Sidang Juri" di Detail lomba (`/sidang?lomba=<id>`, tab yang sama; tautan artefak prototipe dihapus). Eyebrow hasil memakai `--text-muted` karena `--on-hero` prototipe tak terbaca di kartu gelap.
 - Perbedaan yang disengaja: tanpa gerbang key/biaya AI dan tanpa mode suara (S54, S56); langkah "Juknis dan karyamu" menerima teks karya; hasil menambah evaluasi karya per kriteria (bukti, kelemahan, rekomendasi) dari `src/lib/sidang/evaluasi.ts` di atas ringkasan tanya-jawab prototipe.
 

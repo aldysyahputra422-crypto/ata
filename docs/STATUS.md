@@ -321,7 +321,7 @@ US-28, FR-CCH-03 (blueprint 05-juri.md). Selesai dengan uji, tanpa Supabase dan 
 - Alur prototipe `sidang.html`: juknis + karya → panel 3–5 juri fiktif dari juknis (`pilihPanel`, bisa diacak) → tanya-jawab ketik dengan timer 90 detik dan desakan untuk jawaban lemah (`sesi.js`) → hasil → riwayat. Bisa juga "Lewati, nilai karya saja".
 - Evaluasi karya `src/lib/sidang/evaluasi.ts`: rubrik tertulis di layar, skor per kriteria dari kalimat karya, bobot dari juknis, kutipan bukti selalu potongan persis teks karya (diuji), kelemahan berisi lokasi, kutipan, dampak, tingkat, perbaikan, standar minimum; rekomendasi dari kelemahan terberat. Klaim tanpa angka atau sumber dibatasi (kriteria maks 40/60, karya tanpa sumber maks 59).
 - Label jujur: "Simulasi berbasis aturan, bukan AI", bukan nilai resmi penyelenggara atau juri sungguhan, juri karakter fiktif. Dua contoh karya DATA DEMO (lomba fiktif).
-- Data hanya di perangkat (`ata-demo-sidang`, `ata-demo-riwayat-sidang`), tombol hapus data. Masuk dari Tanya Ata (tab Tanya Ata tetap aktif di `/sidang`); Paket tidak lagi menandai "Sidang Juri latihan" belum tersedia.
-- Uji: `tests/unit/sidang-evaluasi.test.ts` (12), `tests/e2e/sidang.spec.ts` (4 × 2 proyek, axe + overflow tiap layar).
+- Data hanya di perangkat (`ata-demo-sidang`, `ata-demo-riwayat-sidang`), tombol hapus data. Masuk dari Tanya Ata (tab Tanya Ata tetap aktif di `/sidang`) dan dari "Latihan Sidang Juri" di Detail lomba (`/sidang?lomba=<id>` mengisi nama lomba, tab yang sama); Paket tidak lagi menandai "Sidang Juri latihan" belum tersedia.
+- Uji: `tests/unit/sidang-evaluasi.test.ts` (20), `tests/e2e/sidang.spec.ts` (6 × 2 proyek, axe + overflow tiap layar, cek kontras hasil terang/gelap).
 
 Belum: jawaban suara (prototipe punya Web Speech), pertanyaan/penilaian lewat AI milik pengguna (sengaja tidak, lihat S54), unggah PDF karya, panel Pro multi-persona/Red Team (tetap "Belum tersedia"), riwayat ke akun. Asumsi S54–S57.
