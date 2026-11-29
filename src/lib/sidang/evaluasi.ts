@@ -86,7 +86,8 @@ export const RUBRIK_KARYA = [
   "Dasar 20; +20 ada angka atau ukuran; +20 ada sumber, metode, atau cara memperoleh data; +15 ada penalaran (karena, sehingga, maka); +15 mengakui keterbatasan atau risiko; +10 cakupan (beberapa kalimat membahasnya).",
   "Batas: tanpa angka dan tanpa sumber maksimal 40; ada angka tapi tanpa sumber, atau sumber tanpa angka, maksimal 60.",
   "Pengurang: tiap klaim besar tanpa angka atau sumber di kalimat yang sama −5 (maks −15); dua kata mengambang atau lebih −10.",
-  "Penyajian dinilai dari struktur: paragraf, judul bagian, panjang kalimat, daftar pustaka.",
+  "Penyajian dinilai dari struktur: paragraf, judul bagian, panjang kalimat, daftar pustaka; di bawah 300 kata maksimal 75.",
+  "Kriteria tanpa satu pun kutipan bukti dari karyamu maksimal 40.",
   "Skor akhir = rata-rata berbobot. Seluruh karya tanpa satu pun sumber maksimal 59; di bawah 300 kata maksimal 75; di bawah 80 kata maksimal 40.",
 ];
 
@@ -235,8 +236,8 @@ function nilaiPenyajian(k: Kriteria, teks: string, kalimat: Kalimat[]): HasilKri
       rekomendasi.push(perbaikan);
     }
   }
-  const batas = kata < 80 ? "Karya di bawah 80 kata: maksimal 40" : null;
-  if (batas) skor = Math.min(40, skor);
+  const batas = kata < 80 ? "Karya di bawah 80 kata: maksimal 40" : kata < 300 ? "Karya di bawah 300 kata: maksimal 75" : null;
+  if (batas) skor = Math.min(kata < 80 ? 40 : 75, skor);
   const bukti = (judul.length ? judul : kalimat.slice(0, 1)).slice(0, 3).map((x) => ({ teks: x.teks, lokasi: lokasi(x) }));
   const kosong: Sinyal = { angka: false, sumber: Boolean(pustaka), nalar: false, keterbatasan: false };
   return { nama: k.nama, bobot: k.bobot, jenis: "penyajian", skor, batas, sinyal: kosong, bukti, kelemahan, rekomendasi };
@@ -249,6 +250,12 @@ export function evaluasiKarya({ teks, kriteria, juknis = "" }: { teks: string; k
   const kalimat = pecahKalimat(bersih);
   const hasil = kriteria.map((k) => (PENYAJIAN.test(k.nama) ? nilaiPenyajian(k, bersih, kalimat) : nilaiIsi(k, kalimat, juknis)));
   for (const h of hasil) h.bukti = h.bukti.filter((b) => kutipanValid(bersih, b.teks));
+  for (const h of hasil) {
+    if (!h.bukti.length && h.skor > 40) {
+      h.skor = 40;
+      h.batas = "Tanpa kutipan bukti dari karya: maksimal 40";
+    }
+  }
   const totalBobot = hasil.reduce((a, h) => a + h.bobot, 0) || 1;
   const skorKriteria = Math.round(hasil.reduce((a, h) => a + h.skor * h.bobot, 0) / totalBobot);
   const kata = hitungKata(bersih);

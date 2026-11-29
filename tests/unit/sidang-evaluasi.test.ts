@@ -171,4 +171,20 @@ describe("sidang evaluasi", () => {
       expect(e.batasTotal).toMatch(/maksimal 59/);
     }
   });
+
+  it("Penyajian of a work under 300 words stays at 75 or below", () => {
+    const p = nilai(CONTOH_KARYA[0].teks).kriteria.find((k) => k.nama === "Penyajian");
+    expect(p?.skor).toBeLessThanOrEqual(75);
+    expect(p?.batas).toMatch(/di bawah 300 kata/);
+  });
+
+  it("no criterion scores above 40 without a quoted piece of evidence, and none reaches 100 on the samples", () => {
+    for (const c of CONTOH_KARYA) {
+      for (const k of nilai(c.teks).kriteria) {
+        if (!k.bukti.length) expect(k.skor).toBeLessThanOrEqual(40);
+        for (const b of k.bukti) expect(kutipanValid(c.teks, b.teks)).toBe(true);
+        expect(k.skor).toBeLessThan(100);
+      }
+    }
+  });
 });
