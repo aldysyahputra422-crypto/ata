@@ -257,6 +257,46 @@ test.describe("lomba", () => {
       }
     });
   }
+  // Portfolio release: real data says how it was checked and links its public source; demo data stays DATA DEMO.
+  for (const [id, judul, host] of [["essay-unesa-2026", "Data aktual, dari listing pihak ketiga.", "www.kabarlomba.com"], ["onat-2026", "Data aktual, terverifikasi.", "onat.my.id"], ["cipta-karya-2026", "Belum terverifikasi.", null]] as const) {
+    test(`detail of ${id} shows where its data comes from`, async ({ page }) => {
+      await page.addInitScript((dipilih) => localStorage.setItem("ata-demo-lomba", JSON.stringify({ v: 3, deck: {}, dipilih })), id);
+      await stub(page, out);
+      await open(page, "lomba-detail");
+      const banner = page.locator(".lb-asal");
+      await expect(banner).toContainText(judul);
+      await expect(banner).toContainText("Dicek 29 November 2026");
+      const sumber = page.locator(".lb-detail__lembar > p", { hasText: "Sumber:" });
+      if (host) {
+        for (const link of [banner.getByRole("link", { name: host }), sumber.getByRole("link", { name: host })]) {
+          await expect(link).toHaveAttribute("href", new RegExp(`^https://${host.replace(/\./g, "\\.")}/`));
+          await expect(link).toHaveAttribute("target", "_blank");
+          await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+        }
+      } else {
+        await expect(banner.getByRole("link")).toHaveCount(0);
+        await expect(sumber).toContainText("belum ada sumber publik");
+      }
+      await expect(page.locator(".lb-detail")).not.toContainText("INFO NYATA");
+    });
+  }
+
+  test("cards label real data by verification status, and closed real competitions read Ditutup", async ({ page }) => {
+    await page.clock.setSystemTime(new Date("2026-11-29T03:00:00Z"));
+    await stub(page, out);
+    await open(page, "lomba-detail");
+    const kartu = page.locator(".kartu-3d .badge");
+    await expect(kartu.first()).toBeVisible();
+    const teks = await kartu.allTextContents();
+    expect(teks.length).toBeGreaterThan(0);
+    for (const t of teks) expect(["AKTUAL · TERVERIFIKASI", "AKTUAL · DARI LISTING", "POSTER · BELUM DICEK", "DATA DEMO", "ISIAN MANUAL"]).toContain(t.trim());
+    await expect(page.locator(".lb-petak")).toContainText("Ditutup"); // essay-unesa-2026 closed on 24 November; its date is kept
+    const tumpang = await page.$$eval(".kartu-3d", (ks) => ks.filter((k) => {
+      const a = k.querySelector(".badge")?.getBoundingClientRect(); const b = k.querySelector(".stamp")?.getBoundingClientRect();
+      return a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    }).length);
+    expect(tumpang, "the deadline stamp never covers the source badge").toBe(0);
+  });
 });
 
 // The Radar queue follows "today": the account's day (profiles.timezone, from the server) when signed in, the

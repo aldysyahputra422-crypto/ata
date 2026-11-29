@@ -3,12 +3,12 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
-import { LOMBA, LOMBA_NYATA, PROFIL } from '@/lib/prototype/lomba/data/lomba.js';
+import { DICEK, LOMBA, LOMBA_NYATA, PROFIL } from '@/lib/prototype/lomba/data/lomba.js';
 import { LOMBA_UJI as LOMBA_DEMO } from './fixtures/lomba-uji.mjs';
 import { skorCocok } from '@/lib/prototype/lomba/logic/cocok.js';
 import { buatDeck } from '@/lib/prototype/lomba/logic/radar.js';
 import { usulkanLangkah } from '@/lib/prototype/lomba/logic/peta.js';
-import { labelBiaya, labelSisa, labelTingkat, masihBuka } from '@/lib/prototype/lomba/logic/label.js';
+import { labelAsal, labelBiaya, labelSisa, labelTingkat, masihBuka, urlSumber } from '@/lib/prototype/lomba/logic/label.js';
 
 const byId = (id) => LOMBA.find((l) => l.id === id);
 const iso = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
@@ -23,7 +23,7 @@ test('the catalogue is ten real competitions and nothing fictional, all ids uniq
 test('the five posters added 21 November carry the dates printed on them', () => {
   const tgl = Object.fromEntries(LOMBA.map((l) => [l.id, l.tenggatIso]));
   assert.equal(tgl['interval-2027'], '2026-11-30');
-  assert.equal(tgl['epic-12'], '2026-11-22');
+  assert.equal(tgl['epic-12'], '2026-11-29', 'organizer page: extended from the poster date 22 November');
   assert.equal(tgl['cipta-karya-2026'], '2026-11-26');
   assert.equal(tgl['kspi-2026'], '2026-11-21');
   assert.equal(tgl['digicomp-2026'], '2026-10-30');
@@ -98,4 +98,60 @@ test('a deck saved before the real posters existed gets them on top once, and no
   assert.deepEqual(r.state.antrean.slice(0, nyataBuka.length), nyataBuka);
   const lagi = sisipkanBaru({ ...r.state, antrean: r.state.antrean.slice(1) }, ids, r.dilihat);
   assert.ok(!lagi.state.antrean.includes(r.state.antrean[0]), 'a card already decided on does not come back');
+});
+
+// Portfolio release: every real entry records the public source checked and the date it was checked.
+const STATUS = { 'essay-unesa-2026': 'listing', 'onat-2026': 'penyelenggara', 'esdm-jurnalistik-2026': 'penyelenggara', 'id-fest-2026': 'penyelenggara',
+  'area-creator-8': 'penyelenggara', 'interval-2027': 'belum', 'epic-12': 'penyelenggara', 'cipta-karya-2026': 'belum', 'kspi-2026': 'belum', 'digicomp-2026': 'belum' };
+
+test('each real entry records its verification status, the source URL and the date it was checked', () => {
+  assert.equal(DICEK, '2026-11-29');
+  assert.deepEqual(Object.fromEntries(LOMBA.map((l) => [l.id, l.verifikasi.status])), STATUS);
+  for (const l of LOMBA) {
+    const v = l.verifikasi;
+    assert.equal(v.dicek, DICEK, l.id);
+    assert.ok(v.catatan.length > 10, l.id + ' explains what was (not) found');
+    if (v.status !== 'belum') assert.ok(urlSumber(v.url)?.protocol === 'https:', l.id + ' verified without an https source');
+    if (v.url !== null) assert.ok(urlSumber(v.url), l.id + ' url');
+  }
+  assert.equal(byId('cipta-karya-2026').verifikasi.url, null, 'no public page found: no link is invented');
+});
+
+test('deadlines without a verified competition deadline stay without a countdown', () => {
+  for (const id of ['id-fest-2026', 'area-creator-8']) {
+    assert.equal(byId(id).tenggatIso, null, id);
+    assert.equal(byId(id).verifikasi.tenggatSumber, null, id);
+    assert.equal(labelSisa(byId(id).hariLagi), 'Cek tgl');
+  }
+});
+
+test('only an organizer page moves a deadline; a listing claim stays a note and the poster date stays', () => {
+  const essay = byId('essay-unesa-2026');
+  assert.equal(essay.tenggatIso, '2026-11-24');
+  assert.match(essay.verifikasi.catatan, /4 Desember 2026/);
+  for (const l of LOMBA.filter((x) => x.verifikasi.status !== 'penyelenggara' && x.tenggatIso)) {
+    assert.match(l.verifikasi.tenggatSumber, /\(poster\)$/, l.id);
+  }
+});
+
+test('closed competitions keep their real date and read "Ditutup", never a moved date', () => {
+  const tutup = byId('kspi-2026');
+  assert.equal(tutup.tenggatIso, '2026-11-21');
+  const t = new Date(); const hariIni = Date.UTC(t.getFullYear(), t.getMonth(), t.getDate());
+  if (hariIni > Date.parse('2026-11-21T00:00:00Z')) { assert.equal(labelSisa(tutup.hariLagi), 'Ditutup'); assert.equal(masihBuka(tutup), false); }
+  const r = skorCocok({ ...byId('onat-2026'), hariLagi: -4 }, PROFIL);
+  assert.ok(r.alasan.includes('Pendaftaran sudah ditutup'), r.alasan.join(' | '));
+  assert.ok(!r.alasan.some((a) => /-\d+ hari/.test(a)), 'a closed competition never reads "-4 hari"');
+});
+
+test('card badges separate verified real data, listing-only, unverified posters and demo data', () => {
+  assert.equal(labelAsal(byId('onat-2026')), 'AKTUAL · TERVERIFIKASI');
+  assert.equal(labelAsal(byId('essay-unesa-2026')), 'AKTUAL · DARI LISTING');
+  assert.equal(labelAsal(byId('digicomp-2026')), 'POSTER · BELUM DICEK');
+  assert.equal(labelAsal({ ...byId('onat-2026'), verifikasi: undefined }), 'POSTER · BELUM DICEK', 'missing status is never "verified"');
+  assert.equal(labelAsal(LOMBA_DEMO[0]), 'DATA DEMO');
+  assert.equal(labelAsal({ unggahan: true }), 'ISIAN MANUAL');
+  assert.equal(labelAsal({ simulasiLama: true, unggahan: true }), 'DATA CONTOH');
+  assert.equal(urlSumber('javascript:alert(1)'), null);
+  assert.equal(urlSumber('bukan url'), null);
 });
