@@ -579,6 +579,42 @@ describe("POST /api/v1/tanya/chat (FR-CCH-01, FR-BYOK-03)", () => {
     expect(db.runs.at(-1)).toMatchObject({ status: "stopped", error: "permission_revoked" });
   }, 15000);
 
+  it("stops a running answer when a category that only its earlier turns used is revoked, with permission_revoked", async () => {
+    const cookie = await connected();
+    db.categories = { lomba: true, progres: true };
+    let providerSignal: AbortSignal | undefined;
+    fetchMock.mockImplementationOnce(async (_url: string, init: RequestInit) => {
+      providerSignal = init.signal ?? undefined;
+      const encoder = new TextEncoder();
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify({ choices: [{ delta: { content: "Awal jawaban" } }] })}\n\n`));
+          init.signal?.addEventListener("abort", () => controller.error(init.signal?.reason ?? new DOMException("aborted", "AbortError")));
+        },
+      }));
+    });
+    // The question reads lomba; progres comes with the earlier turns only.
+    const response = await chat(request("/api/v1/tanya/chat", "POST", {
+      question: "Tolong review ideku", context_categories: ["progres"],
+      history: [{ role: "user", content: "Bagaimana progresku?" }, { role: "assistant", content: "Tiga langkah selesai." }],
+    }, cookie));
+    const reader = response.body!.getReader();
+    const decoder = new TextDecoder();
+    let text = "";
+    while (!text.includes("Awal jawaban")) text += decoder.decode((await reader.read()).value);
+    db.categories = { lomba: true };
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      text += decoder.decode(value);
+    }
+    const out = text.split("\n\n").filter(Boolean).map((line) => JSON.parse(line.replace(/^data: /, "")));
+    expect(out.map((e) => e.type)).toEqual(["meta", "delta", "error"]);
+    expect(out[2]).toMatchObject({ code: "permission_revoked", categories: ["progres"] });
+    expect(providerSignal?.aborted).toBe(true);
+    expect(db.runs.at(-1)).toMatchObject({ status: "stopped", error: "permission_revoked" });
+  }, 15000);
+
   it("keeps no chat anywhere on the server: nothing logged, nothing stored, and the client code has no storage or analytics", async () => {
     const cookie = await connected();
     db.categories = { lomba: true };
@@ -928,6 +964,26 @@ describe("cost of the gate (owner's request, 29 Nov 2026)", () => {
       return original(name);
     });
     const response = await chat(request("/api/v1/tanya/chat", "POST", { question: "Tolong review ideku" }, cookie));
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("permission_changed");
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(db.runs).toEqual([]);
+  });
+
+  it("a category that only the earlier turns used, switched off while the prompt was prepared: the history is not sent", async () => {
+    db.categories = { lomba: true, progres: true };
+    const cookie = await connected();
+    const original = from.getMockImplementation()!;
+    from.mockReset();
+    from.mockImplementation((name: string) => {
+      // The question itself reads lomba only; progres belongs to the earlier turns and is switched off meanwhile.
+      if (name === "user_competitions") db.categories = { lomba: true };
+      return original(name);
+    });
+    const response = await chat(request("/api/v1/tanya/chat", "POST", {
+      question: "Tolong review ideku", context_categories: ["progres"],
+      history: [{ role: "user", content: "Bagaimana progresku?" }, { role: "assistant", content: `Tentang ${NOTE}-progres` }],
+    }, cookie));
     expect(response.status).toBe(409);
     expect((await response.json()).error.code).toBe("permission_changed");
     expect(fetchMock).not.toHaveBeenCalled();

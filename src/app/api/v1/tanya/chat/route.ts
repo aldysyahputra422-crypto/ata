@@ -49,12 +49,14 @@ export async function POST(request: Request) {
   }
 
   // Asked once more right before anything leaves for the provider: consent withdrawn while the prompt was being
-  // prepared stops the request here, and so does a category that was switched off after its data was read.
+  // prepared stops the request here, and so does a category that was switched off after its data was read. That
+  // covers the earlier turns too: when they are sent on, their categories must still be allowed at this moment.
   const record = provenanceRecord(prepared);
-  const latest = await gateSnapshot(client, user.id, [ACCESS_CATEGORY, ...record.categories]);
+  const dependsOn = [...new Set([...record.categories, ...(cleared.length ? [] : input.contextCategories)])];
+  const latest = await gateSnapshot(client, user.id, [ACCESS_CATEGORY, ...dependsOn]);
   const still = await aiAccess(latest, user.id);
   if (still !== "ok") return refuseAccess(client, still);
-  if ((await revokedAmong(latest, user.id, record.categories)).length) {
+  if ((await revokedAmong(latest, user.id, dependsOn)).length) {
     return accountError(409, "permission_changed", "Izin datamu baru saja berubah. Kirim ulang pertanyaanmu.");
   }
 
@@ -77,7 +79,6 @@ export async function POST(request: Request) {
   };
   // While the answer streams, guardian consent and the categories it depends on are checked again; losing either
   // stops the provider call.
-  const dependsOn = [...new Set([...record.categories, ...(cleared.length ? [] : input.contextCategories)])];
   let revoked: { categories: string[]; access: AiAccess } | null = null;
   let checking = false;
   const watch = setInterval(() => {
