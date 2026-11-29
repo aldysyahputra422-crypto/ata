@@ -41,3 +41,7 @@ Belum diuji: cabang `pg_cron` (PGlite tidak punya ekstensi itu), baik saat menja
 | Dihapus saat kedaluwarsa | `ai_credentials_purge` menghapus baris, bukan menyaring saat baca | `tanya-migration.test.ts`: key akun A terhapus oleh panggilan akun B |
 | Key tidak ke frontend | Respons hanya provider, model, 4 karakter terakhir, waktu habis | `tanya-http.test.ts`, e2e |
 | Hanya `node:crypto` | `randomBytes`, `hkdfSync`, `createCipheriv`, `createDecipheriv` | `tanya-lib.test.ts` memeriksa impor |
+
+## Tambahan: migrasi 0011 (gerbang satu panggilan dan penolakan key)
+
+Ringkasan, dampak, rollback, dan ujinya ada di `docs/audits/gerbang-ai-2026-11-29.md` bagian 4. Belum diterapkan di proyek Supabase mana pun.
