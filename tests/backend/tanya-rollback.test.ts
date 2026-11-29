@@ -89,4 +89,31 @@ describe("0009 rollback (down SQL)", () => {
     expect(await objects()).toEqual(after);
     expect(await rowCounts(["ai_credentials", "ai_request_counters", "tanya_runs"])).toEqual({ ai_credentials: 0, ai_request_counters: 0, tanya_runs: 0 });
   });
+
+  it("0011 adds two functions and one trigger on ai_credentials; its down script removes exactly those and loses no data", async () => {
+    const down11 = readFileSync(new URL("../../supabase/rollback/0011_ai_gate_snapshot_down.sql", import.meta.url), "utf8");
+    const base = await objects();
+    await apply(files().find((name) => name.startsWith("0011"))!);
+    const with11 = await objects();
+    expect(with11.tables).toEqual(base.tables);
+    expect(with11.policies).toEqual(base.policies);
+    expect(with11.functions.filter((f) => !base.functions.includes(f))).toEqual(["ai_credentials_require_access()", "can_process_ai_many(p_categories text[])"]);
+    expect(base.functions.filter((f) => !with11.functions.includes(f))).toEqual([]);
+    expect(with11.triggers.filter((t) => !base.triggers.includes(t))).toEqual(["ai_credentials.ai_credentials_require_access"]);
+
+    await db.exec(`set role authenticated; select set_config('request.jwt.claims', '${JSON.stringify({ sub: user, session_id: session, role: "authenticated" })}', false);`);
+    const ids = (await db.query<{ r: { connection_id: string } }>("select public.ai_credential_begin() as r")).rows[0].r;
+    await db.query("select public.ai_credential_put($1, 'openai', null, 'model-x', '1234', 1, 'aXY=', 'Y2lwaGVy', 'dGFn', 'd3JhcA==', $2)",
+      [ids.connection_id, Math.floor(Date.now() / 1000) + 3600]);
+    await db.exec("reset role; select set_config('request.jwt.claims', '', false);");
+    const kept = await rowCounts(with11.tables);
+    expect(kept.ai_credentials).toBe(1);
+
+    await db.exec(down11);
+    expect(await objects()).toEqual(base);
+    expect(await rowCounts(base.tables)).toEqual(kept);
+    await db.exec(down11);
+    await apply(files().find((name) => name.startsWith("0011"))!);
+    expect(await objects()).toEqual(with11);
+  });
 });

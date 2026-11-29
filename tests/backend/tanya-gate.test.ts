@@ -53,7 +53,7 @@ const client = {
 };
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => client }));
 
-import { gateFor, gateSummary, revokedAmong } from "@/lib/tanya/server";
+import { aiAccess, gateFor, gateSnapshot, gateSummary, revokedAmong } from "@/lib/tanya/server";
 import { retrieveContext } from "@/lib/tanya/context";
 
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -104,7 +104,11 @@ describe("Tanya Ata on the guardian-consent gate (FR-AUTH-07, FR-AUTH-09; migrat
     `);
     const files = readdirSync(migrations).filter((name) => name.endsWith(".sql")).sort();
     // 0008 (guardian consent) is applied before 0009 (Tanya Ata), in file order.
-    expect(files.map((name) => name.slice(0, 4)).slice(-2)).toEqual(["0008", "0009"]);
+    const order = files.map((name) => name.slice(0, 4));
+    expect(order.indexOf("0008")).toBeGreaterThan(-1);
+    expect(order.indexOf("0009")).toBeGreaterThan(order.indexOf("0008"));
+    // 0011 (one-call gate, no key without access) builds on both.
+    expect(order.indexOf("0011")).toBeGreaterThan(order.indexOf("0009"));
     for (const file of files) await db.exec(readFileSync(new URL(file, migrations), "utf8"));
     await db.query("insert into auth.users (id) values ($1), ($2)", [a, b]);
     await db.query("insert into auth.sessions values ($1, $2, null), ($3, $4, null), ($5, $2, null)", [sessions[a], a, sessions[b], b, secondSession]);
@@ -227,6 +231,126 @@ describe("Tanya Ata on the guardian-consent gate (FR-AUTH-07, FR-AUTH-09; migrat
     await server();
     expect(await call("public.ai_credentials_purge()")).toBe(1);
     expect([await keys(a), await keys(b)]).toEqual([0, 1]);
+  });
+
+  describe("migration 0011: one-call gate and no key without access", () => {
+    const CATEGORIES = ["profil", "akademik", "lomba", "tugas", "progres", "evaluasi", "ingatan", "dokumen"] as const;
+    const STATES: [string, () => Promise<void>][] = [
+      ["adult, nothing on", async () => { await as(a); await patch(profile(born(21))); }],
+      ["adult, two categories on", async () => { await as(a); await patch(profile(born(21))); await allow(a, "lomba"); await allow(a, "tugas"); }],
+      ["minor, no request", () => minor(a, "none")],
+      ["minor, consent pending", () => minor(a, "pending")],
+      ["minor, guardian declined", () => minor(a, "rejected")],
+      ["minor, verified, one category on", async () => { await minor(a, "verified"); await allow(a, "lomba"); }],
+      ["minor, verified then revoked", async () => { await minor(a, "verified"); await allow(a, "lomba"); await as(a); await call("public.revoke_guardian_consent()"); }],
+      ["age unknown", async () => {}],
+    ];
+
+    for (const [state, enter] of STATES) {
+      it(`gives the same eight decisions as can_process_ai, one category at a time: ${state}`, async () => {
+        await enter();
+        await as(a);
+        const all = await call("public.can_process_ai_many()") as { user_id: string; decisions: Record<string, unknown> };
+        expect(all.user_id).toBe(a);
+        expect(Object.keys(all.decisions).sort()).toEqual([...CATEGORIES].sort());
+        for (const category of CATEGORIES) expect(all.decisions[category], category).toEqual(await call("public.can_process_ai($1)", [category]));
+        // Asking for some categories gives exactly those, with the same decisions; unknown names are ignored.
+        const some = await call("public.can_process_ai_many($1)", [["lomba", "profil", "lomba", "bukan-kategori"]]) as { decisions: Record<string, unknown> };
+        expect(some.decisions).toEqual({ lomba: all.decisions.lomba, profil: all.decisions.profil });
+        // The same through the application: the snapshot and the per-category gate agree.
+        expect(await gateSummary(await gateSnapshot(client as never, a), a)).toEqual(await gateSummary(gate(), a));
+      });
+    }
+
+    it("says signed_out for every category when the session has ended or there is none, and is closed to anon", async () => {
+      await as(a);
+      await patch(profile(born(21)));
+      await allow(a, "lomba");
+      await superuser();
+      await db.query("update auth.sessions set not_after = now() - interval '1 minute' where id = $1", [sessions[a]]);
+      await as(a);
+      const ended = await call("public.can_process_ai_many()") as { decisions: Record<string, unknown> };
+      expect(Object.values(ended.decisions)).toEqual(Array(8).fill({ allowed: false, reason: "signed_out" }));
+      await superuser();
+      await db.query("update auth.sessions set not_after = null where id = $1", [sessions[a]]);
+      await db.exec("select set_config('request.jwt.claims', '', false); set role anon;");
+      await expect(call("public.can_process_ai_many()")).rejects.toThrow(/permission denied/);
+      await superuser();
+    });
+
+    it("a snapshot is a moment in time: a new one sees a permission switched off and a consent withdrawn", async () => {
+      await minor(a, "verified");
+      await allow(a, "lomba");
+      const first = await gateSnapshot(client as never, a);
+      expect(await first(a, "lomba")).toEqual({ allowed: true });
+      expect(await aiAccess(first, a)).toBe("ok");
+      await as(a);
+      await call("public.set_ai_permission('lomba', false)");
+      expect(await revokedAmong(await gateSnapshot(client as never, a), a, ["lomba"])).toEqual(["lomba"]);
+      await allow(a, "lomba");
+      await server();
+      await call("public.withdraw_guardian_consent($1)", [sha("cabut-tok-" + a)]);
+      const after = await gateSnapshot(client as never, a);
+      expect(await aiAccess(after, a)).toBe("guardian");
+      expect(await after(a, "lomba")).toEqual(REQUIRED);
+      // A category the snapshot was not asked about is answered by the per-category gate, not guessed.
+      await as(a);
+      const narrow = await gateSnapshot(client as never, a, ["profil"]);
+      expect(await narrow(a, "lomba")).toEqual(REQUIRED);
+      // The snapshot answers for its own account only.
+      expect(await after(b, "lomba")).toEqual({ allowed: false, reason: "signed_out" });
+    });
+
+    it("falls back to the per-category gate when the one-call function is missing, and fails closed when nothing answers", async () => {
+      await as(a);
+      await patch(profile(born(21)));
+      await allow(a, "lomba");
+      await superuser();
+      await db.exec("alter function public.can_process_ai_many(text[]) rename to can_process_ai_many_gone");
+      try {
+        const fallback = await gateSnapshot(client as never, a);
+        expect(await fallback(a, "lomba")).toEqual({ allowed: true });
+        expect(await fallback(a, "tugas")).toEqual(OFF);
+      } finally {
+        await superuser();
+        await db.exec("alter function public.can_process_ai_many_gone(text[]) rename to can_process_ai_many");
+      }
+      current.fail = true;
+      const closed = await gateSnapshot(client as never, a);
+      expect(await closed(a, "lomba")).toEqual({ allowed: false });
+      expect(await aiAccess(closed, a)).toBe("unknown");
+    });
+
+    for (const [state, enter] of [
+      ["minor, no request", () => minor(a, "none")],
+      ["minor, consent pending", () => minor(a, "pending")],
+      ["minor, guardian declined", () => minor(a, "rejected")],
+      ["age unknown", async () => {}],
+    ] as [string, () => Promise<void>][]) {
+      it(`stores no key for an account that may not use AI, even through a direct call to the database function: ${state}`, async () => {
+        await enter();
+        await as(a);
+        const ids = await call("public.ai_credential_begin()");
+        await expect(call("public.ai_credential_put($1, 'openai', null, 'model-x', '1234', 1, 'aXY=', 'Y2lwaGVy', 'dGFn', 'd3JhcA==', $2)",
+          [ids.connection_id, Math.floor(Date.now() / 1000) + 3600])).rejects.toThrow(/guardian consent required/);
+        expect(await keys(a)).toBe(0);
+        // Nothing to read either: no metadata, no ciphertext, and no direct table access.
+        await as(a);
+        expect(await call("public.ai_credential_get(false)")).toBeNull();
+        expect(await call("public.ai_credential_get(true)")).toBeNull();
+        await expect(db.query("select last4 from public.ai_credentials")).rejects.toThrow(/permission denied/);
+        await superuser();
+      });
+    }
+
+    it("still stores a key for an adult and for a minor with verified consent", async () => {
+      await as(a);
+      await patch(profile(born(21)));
+      await storeKey(a);
+      await minor(b, "verified");
+      await storeKey(b);
+      expect([await keys(a), await keys(b)]).toEqual([1, 1]);
+    });
   });
 
   it("refuses a minor whose guardian said no", async () => {

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { accountError, accountSession, accountUnavailable, checkOrigin, needsSignIn, parseJsonBody, privateHeaders } from "@/lib/account/http";
 import { cookieName, cookieOptions, credentialsAvailable, expiryFrom, newSalt, seal } from "@/lib/tanya/credentials";
 import { AiError, chatCapable, publicProviders } from "@/lib/tanya/providers";
-import { aiAccess, gateFor, refuseAccess, publicConnection, readConnection, secureRequest, takeRequest, takeTest } from "@/lib/tanya/server";
+import { ACCESS_CATEGORY, aiAccess, gateSnapshot, refuseAccess, publicConnection, readConnection, secureRequest, takeRequest, takeTest } from "@/lib/tanya/server";
 import { CONNECTION_BODY_BYTES, connectionInput, providerFailure, resolveTarget, verifyConnection } from "./shared";
 
 export const dynamic = "force-dynamic";
@@ -13,6 +13,13 @@ export async function GET() {
   const session = await accountSession();
   if (session.state === "unavailable") return accountUnavailable();
   if (session.state === "signed_out") return needsSignIn();
+  // An account that may not use AI reads nothing about a stored key, not even its provider or last four characters.
+  const access = await aiAccess(await gateSnapshot(session.client, session.user.id, [ACCESS_CATEGORY]), session.user.id);
+  if (access === "unknown") return accountUnavailable();
+  if (access === "guardian") {
+    await session.client.rpc("ai_credential_delete").then(() => {}, () => {});
+    return NextResponse.json({ byok_available: false, connection: null, providers: publicProviders() }, { headers: privateHeaders });
+  }
   const stored = await readConnection(session.client);
   if (!stored) return accountUnavailable();
   return NextResponse.json({ byok_available: credentialsAvailable(), connection: stored.connection, providers: publicProviders() }, { headers: privateHeaders });
@@ -30,7 +37,7 @@ export async function POST(request: Request) {
   if (!parsed.success) return accountError(400, "validation", "Periksa provider, key, dan model-mu.");
   const { api_key: apiKey, model } = parsed.data;
   // A minor without verified guardian consent cannot connect an AI provider (FR-AUTH-07).
-  const access = await aiAccess(gateFor(session.client), session.user.id);
+  const access = await aiAccess(await gateSnapshot(session.client, session.user.id, [ACCESS_CATEGORY]), session.user.id);
   if (access !== "ok") return refuseAccess(session.client, access);
   // Refused before any provider call and before the test counter: this costs the user nothing.
   if (!chatCapable(model)) return providerFailure(new AiError("model_not_chat"));
