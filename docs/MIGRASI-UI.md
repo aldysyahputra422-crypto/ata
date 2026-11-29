@@ -358,6 +358,7 @@ Berkas di `src/lib/prototype/` berikut tidak lagi sama dengan `ata-prototype` sa
 | `src/lib/prototype/lomba/state.js` (antrean) | Penyaringan saat muat diganti `segarkanAntrean()` yang diekspor; `Lomba.tsx` memanggilnya lagi saat zona waktu akun diketahui dan saat hari berganti. `dilihat` awal tidak lagi berisi seluruh katalog. Lomba isian pengguna ikut diperiksa; yang dikeluarkan karena tutup diingat di `state.ditutup` supaya bisa kembali bila hari akun lebih awal |
 | `src/lib/prototype/lomba/ui/tersimpan.js` | "Kembalikan" pada lomba Dilewati yang tenggatnya sudah lewat tidak memindahkannya ke Radar (tetap di Dilewati, dengan toast), karena Radar akan mengeluarkannya lagi |
 | `src/lib/prototype/lomba/logic/manual.js` (tenggat lewat) | `buatLombaManual` menolak tanggal tenggat yang sudah lewat dengan pesan galat di kolom tanggal; prototipe menerimanya dan menaruhnya di Radar |
+| `src/lib/prototype/lomba/ui/radar.js`, `src/lib/prototype/shared/akun.js` (pencarian) | Selama `CARI_TERSEDIA` false (app belum punya backend pencarian), Radar tidak menampilkan "Hubungkan key pencarian milikmu" dan teks pengantarnya tidak menjanjikan pencarian otomatis; kata kunci siap pakai tetap ada. Prototipe menampilkan tombol yang di app hanya berakhir "belum tersedia" (ASSUMPTIONS S58) |
 | `src/lib/prototype/masuk/logic/progres.js` | `selisihHari` memakai `sisaHari` bersama (hasil sama) |
 
 ## Tanya Ata (`/ata`), Fase B
@@ -383,3 +384,8 @@ Berkas di `src/lib/prototype/` berikut tidak lagi sama dengan `ata-prototype` sa
 - Dibuka dari Tanya Ata dan dari "Latihan Sidang Juri" di Detail lomba (`/sidang?lomba=<id>`, tab yang sama; tautan artefak prototipe dihapus). Eyebrow hasil memakai `--text-muted` karena `--on-hero` prototipe tak terbaca di kartu gelap.
 - Perbedaan yang disengaja: tanpa gerbang key/biaya AI dan tanpa mode suara (S54, S56); langkah "Juknis dan karyamu" menerima teks karya; hasil menambah evaluasi karya per kriteria (bukti, kelemahan, rekomendasi) dari `src/lib/sidang/evaluasi.ts` di atas ringkasan tanya-jawab prototipe.
 
+
+### Paritas rilis portofolio (29 November 2026, build `DEMO_MODE=true` tanpa Supabase)
+- `/styleguide`: 0 piksel beda, 0 kegagalan kontras di 390/1280, terang/gelap.
+- Masuk, Paket, Hari Ini, Lomba: piksel beda di atas toleransi, 0 kegagalan kontras di kedua sisi. Perbedaannya isi, bukan CSS atau tata letak: teks banner dan tombol Demo Workspace, keterangan Google nonaktif di demo, data sintetis bertanggal relatif (Hari Ini menghitung tugas lain dari prototipe), katalog terverifikasi dan teks Radar tanpa backend pencarian (S53, S58). Screenshot sisi-banding diperiksa manual.
+- Target paritas layar tidak bisa 0 piksel di build demo karena prototipe tidak punya mode Demo Workspace.

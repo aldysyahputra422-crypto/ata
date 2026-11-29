@@ -11,6 +11,7 @@ export function strategiCari(kueri) {
     .map((teks) => ({ teks, url: 'https://www.google.com/search?' + new URLSearchParams({ q: teks }).toString() }));
 }
 
+export const CARI_TERSEDIA = false;
 export const temukanLomba = async (q) => ({ ok: true, data: { mode: 'B', hasil: [], disaring: {}, kueri: strategiCari(q) } });
 export const statusCari = async () => ({ ok: true, data: { terhubung: false } });
 export const simpanCari = async () => ({ ok: false, status: 501, galat: { kode: 'belum-tersedia', pesan: BELUM } });

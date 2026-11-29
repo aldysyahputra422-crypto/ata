@@ -236,6 +236,9 @@ test.describe("lomba", () => {
     await page.locator("#tombolTemukan").click();
     const hasil = page.locator("#hasilTemukan");
     await expect(hasil.locator('a[href^="https://www.google.com/search?"]').first()).toBeVisible();
+    // no search backend in this version: no connect button that could only fail (ASSUMPTIONS S58)
+    await expect(page.locator("#hubungCari")).toHaveCount(0);
+    await expect(page.locator("#statusCari")).toHaveText("Tanpa key pencarian: Ata tidak mengirim kueri ke penyedia mana pun.");
   });
 
   test("Hari Ini links open the Slot screen", async ({ page }) => {

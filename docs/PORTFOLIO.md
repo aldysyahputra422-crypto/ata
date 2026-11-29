@@ -22,19 +22,32 @@ Pelajar SMA/SMK/MA dan mahasiswa D3–S1 yang ikut lomba karya tulis, bisnis, po
 | Hari ini | `/hari-ini` | Tugas hari ini, Slot aktif, XP dan streak |
 | Temukan | `/lomba` | Radar lomba, Tersimpan, Detail, Slot (Gratis 1, Pro 3), Peta Jalan |
 | Kerjakan | `/progres` | Status tugas, XP, level, streak |
+| Latihan | `/sidang` | Sidang Juri: simulasi panel juri fiktif dan evaluasi karya berbasis rubrik (bukan AI) |
 | Tanya | `/ata` | Tanya Ata: penyusun prompt kontekstual; AI sungguhan hanya dengan key milik pengguna (BYOK) |
 | Profil | `/profil`, `/kenalan` | Onboarding, profil, izin data AI per kategori |
 
 ## Status fitur (jujur)
 | Kategori | Fitur |
 |---|---|
-| **Aktif di Demo Workspace (teruji)** | Hari Ini, Lomba (Radar, Slot, Peta Jalan), Progres (centang tugas, XP, reset data demo), Profil tanpa akun, penyusun prompt Tanya Ata (salin), navigasi HP dan desktop, tema terang/gelap, gerak dikurangi |
-| **Selesai di kode, butuh database akun** | Login Google, profil dan progres per akun, Slot per akun, izin data AI, persetujuan wali (FR-AUTH-07), sambungan provider BYOK terenkripsi |
-| **Butuh kredensial eksternal** | Login Google (Supabase + Google OAuth), email persetujuan wali (Resend), jawaban AI sungguhan (API key milik pengguna) |
-| **Dalam pengerjaan untuk rilis ini** | Sidang Juri di app, katalog lomba bertautan sumber |
-| **Track B** | Orkestrasi AI universal, Jury Intelligence, competition intelligence, langganan |
+| **Berjalan di Demo Workspace** (teruji lokal di build demo; uji lewat URL publik menunggu deployment) | Hari Ini; Lomba: Radar, Tersimpan, Detail, Slot, Peta Jalan, tambah lomba manual, kata kunci pencarian siap pakai; katalog berlabel `AKTUAL · TERVERIFIKASI`, `AKTUAL · DARI LISTING`, `POSTER · BELUM DICEK`, atau `DATA DEMO` dengan tautan sumber dan tanggal cek; lomba lewat tenggat tampil "Ditutup"; Progres (centang tugas, XP, reset data demo); Profil tanpa akun; penyusun prompt Tanya Ata (salin); Sidang Juri (`/sidang`); navigasi HP dan desktop; tema terang/gelap; gerak dikurangi |
+| **Ada di kode, belum terintegrasi di deployment mana pun** | Login Google, profil dan progres per akun, Slot per akun, izin data AI per kategori, persetujuan wali (FR-AUTH-07, migrasi 0008), sambungan provider AI BYOK terenkripsi (migrasi 0009). Migrasi 0008 dan 0009 belum diterapkan di `ata-dev`, jadi fitur ini baru teruji dengan database lokal dan API tiruan |
+| **Butuh kredensial eksternal** | Login Google (Supabase + Google OAuth), email persetujuan wali (Resend + domain pengirim), jawaban AI sungguhan (API key milik pengguna) |
+| **Belum ada di kode** | Pencarian lomba otomatis dengan key pencarian milik pengguna (Radar hanya menyusun kata kunci), membaca poster otomatis (OCR), Handoff Pack |
+| **Track B** | Orkestrasi AI universal, Jury Intelligence berbasis AI, competition intelligence, portofolio karya terverifikasi, langganan |
 
-Yang **tidak** ada di demo: akun, database, panggilan provider AI, email. Demo tidak menampilkannya sebagai aktif.
+Yang **tidak** ada di demo: akun, database, panggilan provider AI atau pencarian, email. Demo tidak menampilkannya sebagai aktif.
+
+## Sidang Juri
+- Simulasi berbasis aturan, bukan AI: tidak ada panggilan provider. Juri fiktif dan hasilnya bukan nilai resmi penyelenggara; keduanya tertulis di layar.
+- Alur: juknis dan teks karya (atau contoh berlabel DATA DEMO), panel juri fiktif, tanya-jawab diketik dengan timer 90 detik dan pertanyaan lanjutan untuk jawaban lemah (bisa dilewati), lalu skor per kriteria berbobot.
+- Bukti adalah kutipan persis dari teks karya. Klaim tanpa angka atau sumber dibatasi skornya, karya di bawah 300 kata maksimal 75, dan kriteria tanpa kutipan bukti maksimal 40.
+- Hasil memuat kelemahan (lokasi, dampak, perbaikan, standar minimum) dan rekomendasi. Riwayat tersimpan di perangkat dan bisa dihapus lewat "Hapus data Sidang Juri".
+- Bisa dibuka dari Tanya Ata atau dari "Latihan Sidang Juri" di Detail lomba (`/sidang?lomba=<id>` mengisi nama lombanya).
+
+## Katalog lomba
+- Tiap lomba katalog mencatat sumber publik yang dicek pada 29 November 2026: halaman penyelenggara, listing pihak ketiga, atau hanya poster.
+- Hanya halaman penyelenggara yang boleh mengubah tenggat. Lomba tanpa tenggat pasti tidak diberi hitung mundur, dan tautan sumber hanya https.
+- Katalog tidak diperbarui otomatis. Tenggat bisa berubah setelah tanggal cek, jadi pengguna diminta membuka sumbernya.
 
 ## Demo Workspace
 - Berjalan tanpa login dan tanpa database (`DEMO_MODE=true`, tanpa variabel Supabase).
@@ -75,16 +88,17 @@ Next.js 15.5 (App Router), React 19.1, TypeScript 5.9 strict, Zod 4, Supabase (P
 | Uji dengan tanggal relatif | Uji tidak gagal karena kalender berjalan |
 
 ## Pengujian dan validasi
-| Jenis | Hasil terakhir (lokal, cabang rilis) |
+| Jenis | Hasil terakhir (lokal, HEAD cabang rilis setelah merge #32 dan #33, 29 November 2026) |
 |---|---|
-| Typecheck, lint | Lulus; lint 0 galat |
-| Unit + integrasi SQL (Vitest, PGlite) | 630/630 |
-| E2E (Playwright, HP + desktop, API tiruan, axe) | Lulus |
-| Build tanpa Supabase, `DEMO_MODE=true` | Lulus |
-| Browser 390 px dan 1280 px, 8 layar | Tanpa galat konsol atau HTTP 4xx/5xx |
-| Migrasi 0008–0011 | Dry-run di salinan database terisolasi: terapkan, rollback, terapkan ulang identik |
+| Typecheck | Lulus |
+| Lint | 0 galat, 25 peringatan |
+| Unit + integrasi SQL (Vitest, PGlite) | 655/655 dalam 70 berkas |
+| E2E (Playwright, HP + desktop, API tiruan, axe) | 323 lulus, 3 dilewati |
+| Build `DEMO_MODE=true` tanpa variabel Supabase dan tanpa key AI | Lulus |
+| Browser build demo (390 dan 1280 px, terang/gelap) | Sidang Juri, Lomba, `/api/health`: tanpa galat konsol atau HTTP 4xx/5xx |
+| Migrasi 0008–0009 (di cabang ini) | Dry-run di salinan database terisolasi: terapkan, rollback, terapkan ulang identik |
 
-Belum diuji: deployment Vercel, provider AI sungguhan, email sungguhan, login Google di luar localhost.
+Belum diuji: deployment Vercel dan URL publik, provider AI sungguhan, email sungguhan, login Google di luar localhost.
 
 ## Keamanan
 - Tidak ada rahasia di repo atau bundel klien (dipindai); rahasia hanya di variabel lingkungan.
@@ -95,15 +109,17 @@ Belum diuji: deployment Vercel, provider AI sungguhan, email sungguhan, login Go
 
 ## Keterbatasan
 - Data demo tersimpan di perangkat; perangkat lain memulai dari data demo baru.
+- Katalog lomba adalah cuplikan yang dicek manual pada 29 November 2026, bukan feed langsung.
+- Sidang Juri menilai teks dengan aturan; ia tidak memahami isi seperti juri manusia atau model AI.
 - Tidak ada AI generatif di demo publik.
 - `pnpm seed:reset` masih stub; reset demo dilakukan dari UI.
 - Login Google dan persetujuan wali belum diuji di lingkungan online.
 
 ## Roadmap
-1. Sidang Juri di app (rubrik, bobot, skor berbasis bukti, berlabel simulasi).
-2. Katalog lomba dengan tautan sumber terverifikasi.
-3. Migrasi 0008–0011 di `ata-dev`, lalu login Google dan email wali di staging.
-4. Handoff Pack dan orkestrasi AI lintas provider.
+1. Migrasi 0008–0011 di `ata-dev` (0010 dan 0011 masih di PR terbuka), lalu login Google dan email wali di staging.
+2. Pencarian lomba dengan key pencarian milik pengguna.
+3. Handoff Pack dan orkestrasi AI lintas provider.
+4. Evaluasi Sidang Juri dengan AI milik pengguna, dengan kutipan bukti tervalidasi.
 5. Portofolio karya terverifikasi.
 
 ## Peran pembuat

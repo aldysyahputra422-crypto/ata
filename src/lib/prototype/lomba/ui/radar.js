@@ -9,7 +9,7 @@ import { chipHtml } from './chip.js';
 import { labelBiaya } from '../logic/label.js';
 import { mountIcons, reducedMotion } from '../../shared/ds.js';
 import { tandaiSumber } from '../../shared/gerak.js';
-import { temukanLomba, statusCari, simpanCari, putusCari } from '../../shared/akun.js';
+import { temukanLomba, statusCari, simpanCari, putusCari, CARI_TERSEDIA } from '../../shared/akun.js';
 import { buatLombaManual, KATEGORI_MANUAL, JENJANG_MANUAL } from '../logic/manual.js';
 
 export const note = 'Radar: tumpukan kartu lomba yang cocok hari ini. Geser kanan untuk simpan, kiri lewati, atas jadikan Slot (atau pakai tombol dan panah keyboard). Keputusan terakhir bisa diurungkan 5 detik. Coba jadikan Slot dua kali untuk melihat penolakan Slot ke-4, dan "Tambah lomba" untuk memasukkan lomba sendiri (isian manual; OCR poster belum tersedia).';
@@ -50,7 +50,7 @@ export function view(ctx) {
     </div><p class="lb-hint small muted">Geser kartu, atau tekan <kbd aria-label="panah kiri" data-icon="left"></kbd> lewati, <kbd aria-label="panah kanan" data-icon="right"></kbd> simpan, <kbd aria-label="panah atas" data-icon="up"></kbd> jadikan Slot</p>` : ''}`}
     <section class="card lb-temukan" aria-labelledby="judulTemukan">
       <h2 id="judulTemukan">Temukan lomba baru</h2>
-      <p class="small">Dengan <strong>API key pencarian milikmu</strong> (Tavily atau Brave), Ata mencari halaman lomba publik secara otomatis. Tanpa key, Ata menyusun kata kunci yang bisa kamu buka sendiri di mesin pencari. Ata tidak memakai key pencarian miliknya sendiri. Hasilnya <strong>kandidat yang belum terverifikasi</strong>: buka sumbernya dan cek juknis sebelum ikut.</p>
+      <p class="small">${CARI_TERSEDIA ? 'Dengan <strong>API key pencarian milikmu</strong> (Tavily atau Brave), Ata mencari halaman lomba publik secara otomatis. Tanpa key, Ata menyusun kata kunci yang bisa kamu buka sendiri di mesin pencari.' : 'Ata menyusun kata kunci yang bisa kamu buka sendiri di mesin pencari. Pencarian otomatis dengan key milikmu belum tersedia di versi ini.'} Ata tidak memakai key pencarian miliknya sendiri. Hasilnya <strong>kandidat yang belum terverifikasi</strong>: buka sumbernya dan cek juknis sebelum ikut.</p>
       <p class="small" id="statusCari" aria-live="polite">Memeriksa key pencarian…</p>
       <form class="lb-temukan__form" id="formTemukan">
         <label class="sr-only" for="qTemukan">Kata kunci lomba</label>
@@ -95,7 +95,7 @@ export function view(ctx) {
       if (!elCari) return;
       elCari.innerHTML = st && st.terhubung
         ? `Key pencarian milikmu tersambung (${esc(st.jenis === 'brave' ? 'Brave Search' : 'Tavily')}). Biaya pencarian ditagih ke akunmu di penyedia itu. <button type="button" class="btn btn--ghost" id="putusCari">Putuskan</button>`
-        : `Belum ada key pencarian. <button type="button" class="btn" id="hubungCari">Hubungkan key pencarian milikmu</button>`;
+        : CARI_TERSEDIA ? `Belum ada key pencarian. <button type="button" class="btn" id="hubungCari">Hubungkan key pencarian milikmu</button>` : 'Tanpa key pencarian: Ata tidak mengirim kueri ke penyedia mana pun.';
       elCari.querySelector('#putusCari')?.addEventListener('click', async () => { const r = await putusCari(); tampilCari(r.ok ? r.data : null); });
       elCari.querySelector('#hubungCari')?.addEventListener('click', () => cariSheet(ctx, tampilCari));
     };
