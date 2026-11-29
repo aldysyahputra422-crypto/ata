@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { AI_CATEGORIES, type AiCategory } from "@/lib/account/profile";
+import { LOMBA } from "@/lib/prototype/lomba/data/lomba.js";
 import type { CanProcessAi, GateReason } from "./gate";
 
 // Permission-aware context retrieval (FR-CCH-02, FR-AUTH-09). A category is read from the database only after
@@ -42,10 +43,21 @@ function steps(rows: Row[]): Step[] {
   return rows.flatMap((row) => {
     const roadmap = row.roadmap as { langkah?: unknown } | null;
     if (row.state !== "slot" || !Array.isArray(roadmap?.langkah)) return [];
-    const competition = clean((row.card as Row | null)?.nama, 120) || clean(row.competition_key, 80);
+    const competition = clean(cardOf(row).nama, 120) || clean(row.competition_key, 80);
     return roadmap.langkah.filter((s): s is Row => !!s && typeof s === "object")
       .map((s) => ({ id: clean(s.id, 80), name: clean(s.nama, 160), due: clean(s.tanggal, 10), competition }));
   });
+}
+
+const CATALOG = new Map((LOMBA as Row[]).map((entry) => [String(entry.id), entry]));
+/**
+ * The facts of one saved competition. A competition taken from the catalogue is stored on the account as its key
+ * only (no card), so its name, organiser, deadline and fee come from the same catalogue the Lomba screen shows.
+ * A card the user wrote always wins; an unknown key has no facts.
+ */
+export function cardOf(row: Row): Row {
+  if (row.card && typeof row.card === "object") return row.card as Row;
+  return CATALOG.get(String(row.competition_key)) ?? {};
 }
 
 /** Reads account data through the signed-in user's own client, so RLS still applies to every query. */
@@ -105,7 +117,7 @@ export function accountReader(client: SupabaseClient): CategoryReader {
       const rows = await loadCompetitions();
       if (!rows) return null;
       return rows.filter((row) => row.state === "slot" || row.state === "saved").sort((x, y) => Number(y.state === "slot") - Number(x.state === "slot")).slice(0, MAX_ITEMS).map((row) => {
-        const card = (row.card ?? {}) as Row;
+        const card = cardOf(row);
         const name = clean(card.nama, 120) || clean(row.competition_key, 80);
         return {
           label: `${row.state === "slot" ? "Slot" : "Disimpan"}: ${name}`,
