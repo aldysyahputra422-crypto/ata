@@ -119,4 +119,12 @@ describe("sidang evaluasi", () => {
     expect([bandDari(95), bandDari(85), bandDari(72), bandDari(60), bandDari(59)].map((b) => b.label)).toEqual(["Sangat kuat", "Kuat", "Menjanjikan", "Lemah", "Belum siap"]);
     expect(RUBRIK_KARYA.join(" ")).not.toMatch(/\bAI\b/);
   });
+
+  it("a sentence that starts with a heading word is still evidence; a short heading line is not", () => {
+    const k = [{ nama: "Metodologi", bobot: 100 }];
+    const teks = "Hasil\nHasil survei terhadap 120 siswa selama 14 hari menunjukkan 64 persen makan di kantin, karena jam istirahat pendek; namun sampelnya satu sekolah.";
+    const m = nilai(teks, k).kriteria[0];
+    expect(m.bukti.map((b) => b.teks)).toEqual(["Hasil survei terhadap 120 siswa selama 14 hari menunjukkan 64 persen makan di kantin, karena jam istirahat pendek; namun sampelnya satu sekolah."]);
+    expect(m.skor).toBeGreaterThan(10);
+  });
 });

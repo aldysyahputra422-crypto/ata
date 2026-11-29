@@ -53,6 +53,7 @@ const RE_KLAIM = /\b(terbukti|sangat efektif|efektif|signifikan|terbaik|pertama 
 /* numbers that are measurements, not list markers ("1.", "2)") or the year of a title */
 const RE_ANGKA = /\d/;
 const RE_JUDUL = /^(judul|pendahuluan|latar belakang|rumusan masalah|tujuan|metode|metodologi|hasil|pembahasan|kesimpulan|saran|daftar pustaka|referensi|abstrak|ringkasan)\b/i;
+const judulBagian = (t: string) => RE_JUDUL.test(t) && !/[.!?]$/.test(t.trim()) && t.trim().split(/\s+/).length <= 6;
 
 const LEKSIKON: [RegExp, string[]][] = [
   [/metod|penelitian|ilmiah|analisis|riset/i, ["metode", "survei", "sampel", "responden", "wawancara", "observasi", "uji", "eksperimen", "data", "analisis", "kuesioner", "prosedur", "langkah", "diukur", "mengukur", "pengukuran"]],
@@ -129,7 +130,7 @@ const bobotSinyal = (s: Sinyal) => Number(s.angka) + Number(s.sumber) + Number(s
 function nilaiIsi(k: Kriteria, kalimat: Kalimat[], juknis: string): HasilKriteria {
   const kunci = kataKunci(k, juknis);
   const umum = kunci.length === 0;
-  const relevan = kalimat.filter((x) => !RE_JUDUL.test(x.teks) && (umum ? bobotSinyal(sinyalKalimat(x.teks)) > 0 || RE_KLAIM.test(x.teks) : cocok(x.teks, kunci)));
+  const relevan = kalimat.filter((x) => !judulBagian(x.teks) && (umum ? bobotSinyal(sinyalKalimat(x.teks)) > 0 || RE_KLAIM.test(x.teks) : cocok(x.teks, kunci)));
   const kelemahan: Kelemahan[] = [];
   const rekomendasi: string[] = [];
   const kosong: Sinyal = { angka: false, sumber: false, nalar: false, keterbatasan: false };
@@ -198,7 +199,7 @@ function nilaiIsi(k: Kriteria, kalimat: Kalimat[], juknis: string): HasilKriteri
 
 function nilaiPenyajian(k: Kriteria, teks: string, kalimat: Kalimat[]): HasilKriteria {
   const paragraf = teks.split(/\n+/).filter((p) => p.trim()).length;
-  const judul = kalimat.filter((x) => RE_JUDUL.test(x.teks));
+  const judul = kalimat.filter((x) => judulBagian(x.teks));
   const pustaka = kalimat.find((x) => /^(daftar pustaka|referensi)\b/i.test(x.teks));
   const kata = hitungKata(teks);
   const rataKata = kalimat.length ? kata / kalimat.length : kata;
