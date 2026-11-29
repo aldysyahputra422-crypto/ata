@@ -21,6 +21,7 @@ async function akun(page: Page, opts: { masuk?: boolean; profil?: P; gagal?: () 
   const profil = { ...(opts.profil ?? kosong) };
   const izin = Object.fromEntries(KATEGORI.map((k) => [k, false]));
   const kirim: { url: string; method: string; body: unknown }[] = [];
+  const versiDikirim: unknown[] = [];
   const galat = (status: number) => ({ status, json: { error: { code: "unavailable", message: "Layanan akun belum tersedia. Coba lagi nanti." } } });
   await page.route("**/api/v1/me", (route) => route.fulfill({ json: opts.masuk === false ? signedOut : signedIn }));
   await page.route("**/api/v1/profile", async (route) => {
@@ -30,11 +31,14 @@ async function akun(page: Page, opts: { masuk?: boolean; profil?: P; gagal?: () 
       const g = opts.gagal?.();
       return g ? route.fulfill(galat(g)) : route.fulfill({ json: { profile: profil } });
     }
-    kirim.push({ url: "profile", method: req.method(), body: req.postDataJSON() });
+    // FR-AUTH-07: every save carries the profile version it was made from; the fields are what these tests compare
+    const { if_updated_at: versi, ...isi } = req.postDataJSON() as Record<string, unknown>;
+    versiDikirim.push(versi);
+    kirim.push({ url: "profile", method: req.method(), body: isi });
     if (opts.jeda) await new Promise((r) => setTimeout(r, opts.jeda));
     const g = opts.gagal?.();
     if (g) return route.fulfill(galat(g));
-    Object.assign(profil, req.postDataJSON());
+    Object.assign(profil, isi);
     return route.fulfill({ json: { profile: profil } });
   });
   await page.route("**/api/v1/profile/onboarding/complete", (route) => {
@@ -45,7 +49,7 @@ async function akun(page: Page, opts: { masuk?: boolean; profil?: P; gagal?: () 
   await page.route("**/api/v1/consent", (route) => route.fulfill({ json: { consent: {
     status: profil.birth_date === null ? "age_unknown" : "not_required", account_state: profil.birth_date === null ? "age_unknown" : "not_required",
     required: false, delivery: "not_configured", birth_date: profil.birth_date, birth_date_known: profil.birth_date !== null, corrections_left: 2,
-    correction: null, deletion_due_at: null, guardian_name: null,
+    correction: null, deletion_requests: [], guardian_name: null,
     contact_masked: null, version: null, scope: [], expires_at: null, verified_at: null, revoked_by: null,
   } } }));
   await page.route("**/api/v1/permissions", async (route) => {
@@ -59,7 +63,7 @@ async function akun(page: Page, opts: { masuk?: boolean; profil?: P; gagal?: () 
     }
     return route.fulfill({ json: { categories: izin, updated_at: null } });
   });
-  return { kirim, profil, izin };
+  return { kirim, profil, izin, versiDikirim };
 }
 
 const tanpaGalat = (page: Page) => {

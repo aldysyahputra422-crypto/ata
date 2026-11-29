@@ -7,6 +7,8 @@ import { DELETE as cancelCorrection, POST as requestCorrection } from "@/app/api
 import { POST as lookup } from "@/app/api/v1/consent/guardian/lookup/route";
 import { POST as confirm } from "@/app/api/v1/consent/guardian/confirm/route";
 import { POST as withdraw } from "@/app/api/v1/consent/guardian/withdraw/route";
+import { POST as guardianDeletion } from "@/app/api/v1/consent/guardian/deletion/route";
+import { DELETE as cancelDeletion, POST as requestDeletion } from "@/app/api/v1/consent/deletion/route";
 import { POST as complete } from "@/app/api/v1/profile/onboarding/complete/route";
 import { PATCH as patchPermission } from "@/app/api/v1/permissions/route";
 import { PATCH as patchProfile } from "@/app/api/v1/profile/route";
@@ -52,6 +54,8 @@ function delivery(on: boolean) {
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // a guardian's browser has no account session unless a test signs one in
+  auth.getUser.mockResolvedValue({ data: { user: null }, error: null });
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://auth.example");
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "test-publishable");
   vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service");
@@ -213,7 +217,7 @@ describe("guardian routes (FR-AUTH-07)", () => {
   it("looks a link up by the token's hash and answers 404 for anything unknown", async () => {
     adminResults.guardian_consent_lookup = { data: { kind: "confirm", student_name: "Raka", guardian_name: "Bu Sari", version: "v1", scope: ["profil"], user_id: "account-a" }, error: null };
     const response = await lookup(post("/api/v1/consent/guardian/lookup", { token: TOKEN }));
-    expect(await response.json()).toEqual({ kind: "confirm", student_name: "Raka", guardian_name: "Bu Sari", version: "v1", scope: ["profil"], expires_at: null, verified_at: null, birth_date: null });
+    expect(await response.json()).toEqual({ kind: "confirm", student_name: "Raka", guardian_name: "Bu Sari", version: "v1", scope: ["profil"], expires_at: null, verified_at: null, birth_date: null, deletion_request: null });
     expect(response.headers.get("cache-control")).toContain("no-store");
     expect(adminRpc).toHaveBeenCalledWith("guardian_consent_lookup", { p_token_hash: sha(TOKEN) });
     adminResults.guardian_consent_lookup = { data: { error: "invalid_token" }, error: null };
@@ -227,15 +231,17 @@ describe("guardian routes (FR-AUTH-07)", () => {
     const body = await response.json();
     expect(body.status).toBe("verified");
     expect(body.withdraw_token).toMatch(/^[A-Za-z0-9_-]{43}$/);
-    expect(adminRpc).toHaveBeenCalledWith("confirm_guardian_consent", { p_token_hash: sha(TOKEN), p_approve: true, p_verifier_name: "Sari Wulandari", p_revoke_token_hash: sha(body.withdraw_token), p_request_deletion: false });
+    expect(adminRpc).toHaveBeenCalledWith("confirm_guardian_consent", { p_token_hash: sha(TOKEN), p_approve: true, p_verifier_name: "Sari Wulandari", p_revoke_token_hash: sha(body.withdraw_token), p_request_deletion: false, p_deletion_token_hash: null, p_actor_id: null });
 
     adminResults.confirm_guardian_consent = { data: { status: "declined" }, error: null };
     const declined = await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: false }));
-    expect(await declined.json()).toEqual({ status: "declined", deletion_requested: false });
+    const refusal = await declined.json();
+    expect(refusal).toEqual({ status: "declined", deletion_requested: false, deletion_token: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/) });
+    expect(adminRpc).toHaveBeenLastCalledWith("confirm_guardian_consent", expect.objectContaining({ p_deletion_token_hash: sha(refusal.deletion_token) }));
     adminResults.confirm_guardian_consent = { data: { status: "declined", deletion_requested: true }, error: null };
     const deleting = await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: false, request_deletion: true }));
-    expect(await deleting.json()).toEqual({ status: "declined", deletion_requested: true });
-    expect(adminRpc).toHaveBeenLastCalledWith("confirm_guardian_consent", { p_token_hash: sha(TOKEN), p_approve: false, p_verifier_name: null, p_revoke_token_hash: null, p_request_deletion: true });
+    expect(await deleting.json()).toMatchObject({ status: "declined", deletion_requested: true });
+    expect(adminRpc).toHaveBeenLastCalledWith("confirm_guardian_consent", { p_token_hash: sha(TOKEN), p_approve: false, p_verifier_name: null, p_revoke_token_hash: null, p_request_deletion: true, p_deletion_token_hash: expect.stringMatching(/^[0-9a-f]{64}$/), p_actor_id: null });
     // an approval cannot carry a deletion request, and a withdrawal link is not an answer
     expect((await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: true, verifier_name: "Sari", is_guardian: true, request_deletion: true }))).status).toBe(422);
     adminResults.guardian_consent_lookup = { data: { kind: "withdraw" }, error: null };
@@ -253,7 +259,7 @@ describe("guardian routes (FR-AUTH-07)", () => {
     adminResults.confirm_birth_date_correction = { data: { status: "applied" }, error: null };
     const yes = await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: true, verifier_name: "Sari Wulandari", is_guardian: true }));
     expect(await yes.json()).toEqual({ status: "corrected" });
-    expect(adminRpc).toHaveBeenLastCalledWith("confirm_birth_date_correction", { p_token_hash: sha(TOKEN), p_approve: true, p_verifier_name: "Sari Wulandari" });
+    expect(adminRpc).toHaveBeenLastCalledWith("confirm_birth_date_correction", { p_token_hash: sha(TOKEN), p_approve: true, p_verifier_name: "Sari Wulandari", p_actor_id: null });
     expect(adminRpc).not.toHaveBeenCalledWith("confirm_guardian_consent", expect.anything());
     adminResults.confirm_birth_date_correction = { data: { status: "declined" }, error: null };
     expect(await (await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: false }))).json()).toEqual({ status: "declined" });
@@ -389,5 +395,92 @@ describe("canProcessAi", () => {
     }
     rpc.mockRejectedValue(new Error("network"));
     expect(await canProcessAi("account-a", "tugas")).toEqual({ allowed: false });
+  });
+});
+
+// Mock integration: the route handlers with the Supabase clients replaced. What the database itself decides is
+// covered against the real SQL in guardian-hardening.test.ts.
+describe("0010 hardening at the routes (FR-AUTH-07)", () => {
+  const patch = (body: unknown) => new Request(origin + "/api/v1/profile", { method: "PATCH", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) });
+  const seen = "2026-11-23T08:00:00.123456+00:00";
+
+  it("passes the version marker to the database untouched and answers 409 when the profile has changed since", async () => {
+    signedIn();
+    results.update_profile = { data: { error: "stale", updated_at: "2026-11-24T00:00:00+00:00" }, error: null };
+    const stale = await patchProfile(patch({ birth_date: "2010-05-01", if_updated_at: seen }));
+    expect(stale.status).toBe(409);
+    expect((await stale.json()).error).toMatchObject({ code: "stale_profile" });
+    expect(rpc).toHaveBeenLastCalledWith("update_profile", { p_patch: { birth_date: "2010-05-01", if_updated_at: seen } });
+    results.update_profile = { data: { error: "version_required", field: "birth_date" }, error: null };
+    const missing = await patchProfile(patch({ birth_date: "2010-05-01" }));
+    expect(missing.status).toBe(409);
+    expect((await missing.json()).error).toMatchObject({ code: "version_required", field: "birth_date" });
+    // a marker that is not a timestamp, or a marker with nothing to change, never reaches the database
+    rpc.mockClear();
+    expect((await patchProfile(patch({ birth_date: "2010-05-01", if_updated_at: "kemarin" }))).status).toBe(422);
+    expect((await patchProfile(patch({ if_updated_at: seen }))).status).toBe(422);
+    expect(rpc).not.toHaveBeenCalledWith("update_profile", expect.anything());
+  });
+
+  it("tells the database which account is signed in on the browser that answers a guardian link, and answers 403 for its own", async () => {
+    signedIn("account-a");
+    adminResults.guardian_consent_lookup = { data: { kind: "confirm", user_id: "account-b", student_name: "Raka" }, error: null };
+    adminResults.confirm_guardian_consent = { data: { error: "self_confirmation" }, error: null };
+    const own = await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: true, verifier_name: "Sari Wulandari", is_guardian: true }));
+    expect(own.status).toBe(403);
+    expect(await own.json()).toMatchObject({ error: { code: "self_confirmation" } });
+    expect(adminRpc).toHaveBeenLastCalledWith("confirm_guardian_consent", expect.objectContaining({ p_actor_id: "account-a" }));
+    adminResults.guardian_consent_lookup = { data: { kind: "correction", user_id: "account-b" }, error: null };
+    adminResults.confirm_birth_date_correction = { data: { error: "self_confirmation" }, error: null };
+    expect((await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: false }))).status).toBe(403);
+    expect(adminRpc).toHaveBeenLastCalledWith("confirm_birth_date_correction", expect.objectContaining({ p_actor_id: "account-a" }));
+    // the lookup refuses the account's own link and never returns whose link it is
+    adminResults.guardian_consent_lookup = { data: { kind: "confirm", user_id: "account-a", student_name: "Raka" }, error: null };
+    expect((await lookup(post("/api/v1/consent/guardian/lookup", { token: TOKEN }))).status).toBe(403);
+    adminResults.guardian_consent_lookup = { data: { kind: "confirm", user_id: "account-b", student_name: "Raka" }, error: null };
+    const other = await lookup(post("/api/v1/consent/guardian/lookup", { token: TOKEN }));
+    expect(other.status).toBe(200);
+    expect(JSON.stringify(await other.json())).not.toContain("account-b");
+    // if the session cannot be read, the rule cannot be applied: nothing is confirmed
+    auth.getUser.mockResolvedValue({ data: { user: null }, error: { name: "AuthRetryableFetchError", status: 500 } });
+    adminRpc.mockClear();
+    expect((await confirm(post("/api/v1/consent/guardian/confirm", { token: TOKEN, approve: false }))).status).toBe(503);
+    expect(adminRpc).not.toHaveBeenCalled();
+  });
+
+  it("records and cancels deletion requests through the token (guardian) or the session (account), never promising a date", async () => {
+    adminResults.guardian_account_deletion = { data: { status: "recorded" }, error: null };
+    const asked = await guardianDeletion(post("/api/v1/consent/guardian/deletion", { token: TOKEN, action: "request" }));
+    expect(await asked.json()).toEqual({ status: "recorded", scheduled: false });
+    expect(adminRpc).toHaveBeenLastCalledWith("guardian_account_deletion", { p_token_hash: sha(TOKEN), p_cancel: false, p_actor_id: null });
+    adminResults.guardian_account_deletion = { data: { error: "invalid_token" }, error: null };
+    expect((await guardianDeletion(post("/api/v1/consent/guardian/deletion", { token: TOKEN, action: "cancel" }))).status).toBe(404);
+    adminResults.guardian_account_deletion = { data: { error: "self_confirmation" }, error: null };
+    expect((await guardianDeletion(post("/api/v1/consent/guardian/deletion", { token: TOKEN, action: "request" }))).status).toBe(403);
+    expect((await guardianDeletion(post("/api/v1/consent/guardian/deletion", { token: TOKEN, action: "request" }, "https://evil.example"))).status).toBe(403);
+    expect((await guardianDeletion(post("/api/v1/consent/guardian/deletion", { token: TOKEN }))).status).toBe(422);
+
+    expect((await requestDeletion(post("/api/v1/consent/deletion"))).status).toBe(401);
+    signedIn();
+    results.request_account_deletion = { data: { status: "recorded" }, error: null };
+    expect(await (await requestDeletion(post("/api/v1/consent/deletion"))).json()).toEqual({ status: "recorded", scheduled: false });
+    results.cancel_account_deletion_request = { data: { error: "not_found" }, error: null };
+    expect((await cancelDeletion(new Request(origin + "/api/v1/consent/deletion", { method: "DELETE", headers: { origin } }))).status).toBe(404);
+    expect((await requestDeletion(post("/api/v1/consent/deletion", undefined, "https://evil.example"))).status).toBe(403);
+    // the status the account reads lists open requests and carries no date of deletion
+    results.guardian_consent_status = { data: { status: "declined", account_state: "pending", required: true, deletion_due_at: "2026-12-01T00:00:00Z",
+      deletion_requests: [{ requested_by: "guardian", status: "recorded", requested_at: "2026-11-29T00:00:00Z" }, { requested_by: "admin", status: "recorded" }] }, error: null };
+    const consent = (await (await getConsent()).json()).consent;
+    expect(consent.deletion_requests).toEqual([{ requested_by: "guardian", status: "recorded", requested_at: "2026-11-29T00:00:00Z" }]);
+    expect(consent).not.toHaveProperty("deletion_due_at");
+  });
+
+  it("canProcessAi keeps no answer between calls: every call asks the database again", async () => {
+    signedIn("account-a");
+    results.can_process_ai = { data: { allowed: true }, error: null };
+    expect(await canProcessAi("account-a", "profil")).toEqual({ allowed: true });
+    results.can_process_ai = { data: { allowed: false, reason: "guardian_consent_required" }, error: null };
+    expect(await canProcessAi("account-a", "profil")).toEqual({ allowed: false, reason: "guardian_consent_required" });
+    expect(rpc.mock.calls.filter(([name]) => name === "can_process_ai")).toHaveLength(2);
   });
 });

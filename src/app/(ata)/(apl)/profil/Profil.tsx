@@ -10,7 +10,7 @@ import { Ikon } from "../../_layar/Ikon";
 import { Sheet, Toast } from "../../_layar/Lapisan";
 import { PersetujuanWali } from "../../_layar/PersetujuanWali";
 import {
-  bacaAkun, bacaIzin, bacaPersetujuan, bacaProfil, ekspor, hapusAkun, KATEGORI_IZIN, keluar, simpanProfil, tanggal, TANGGAL_LAHIR_MIN, tanggalLahirMaks, ubahIzin,
+  bacaAkun, bacaIzin, bacaPersetujuan, bacaProfil, batalMintaHapusAkun, ekspor, hapusAkun, KATEGORI_IZIN, keluar, mintaHapusAkun, profilBasi, simpanProfil, tanggal, TANGGAL_LAHIR_MIN, tanggalLahirMaks, ubahIzin,
   type Akun, type Izin, type Persetujuan, type Profil as DataProfil,
 } from "../../_layar/akun";
 import { keIsian, periksaIsian, selisih, type Isian } from "../../_layar/profil";
@@ -49,6 +49,7 @@ export function Profil() {
   const [hapus, setHapus] = useState(false);
   const [ketik, setKetik] = useState("");
   const [menghapus, setMenghapus] = useState(false);
+  const [memintaHapus, setMemintaHapus] = useState(false);
   const kunci = useRef(false);
   const tutupToast = useCallback(() => setToast(null), []);
 
@@ -116,9 +117,15 @@ export function Profil() {
     const [p, i, w] = await Promise.all([bacaProfil(), bacaIzin(), bacaPersetujuan()]);
     if ([p, i, w].some((r) => !r.ok && r.status === 401)) return setMuatan({ status: "keluar" });
     // a date the guardian confirmed must not be undone by the draft that predates it
-    if (p.ok && p.data.profile.birth_date !== profil.birth_date) {
-      const lahir = p.data.profile.birth_date ?? "";
-      setF((d) => (d ? { ...d, birth_date: lahir } : d));
+    // and a field this form has not touched follows the server's copy: the save that comes next carries the
+    // new version, so it must not write back what another device has since changed
+    if (p.ok && p.data.profile.updated_at !== profil.updated_at) {
+      const lama = keIsian(profil);
+      const baru = keIsian(p.data.profile);
+      const sama = (x: unknown, y: unknown) => JSON.stringify(x) === JSON.stringify(y);
+      setF((d) => (d ? (Object.fromEntries((Object.keys(baru) as (keyof Isian)[]).map((k) => [
+        k, k === "birth_date" ? (sama(baru[k], lama[k]) ? d[k] : baru[k]) : sama(d[k], lama[k]) ? baru[k] : d[k],
+      ])) as Isian) : d));
     }
     setMuatan((m) => (m.status === "siap" ? {
       ...m, profil: p.ok ? p.data.profile : m.profil, izin: i.ok ? i.data.categories : null, wali: w.ok ? w.data.consent : null,
@@ -146,11 +153,17 @@ export function Profil() {
     }
     kunci.current = true;
     setMenyimpan(true);
-    const r = await simpanProfil(ubah);
+    const r = await simpanProfil(ubah, profil.updated_at);
     kunci.current = false;
     setMenyimpan(false);
     if (!r.ok) {
       if (r.status === 401) return setMuatan({ status: "keluar" });
+      // FR-AUTH-07: the profile changed since this form was filled (for instance the guardian confirmed a corrected
+      // birth date). The server refused the save; the form starts again from the server's copy.
+      if (profilBasi(r)) {
+        await muat();
+        return setToast(r.pesan);
+      }
       return setGalat({ bidang: r.bidang, pesan: r.status !== 409 && r.bidang && NAMA_BIDANG[r.bidang] ? `${NAMA_BIDANG[r.bidang]} belum valid. Periksa lalu simpan lagi.` : r.pesan });
     }
     setMuatan({ ...muatan, profil: r.data.profile });
@@ -159,6 +172,17 @@ export function Profil() {
     setToast("Profil tersimpan di akunmu.");
     // a new birth year can change whether guardian consent is needed, and with it the permissions
     if ("birth_date" in ubah || "timezone" in ubah) await segarkanWali();
+  };
+
+  // FR-AUTH-07: a deletion request is recorded and traceable; it is not scheduled and deletes nothing
+  const ubahPermintaanHapus = async (minta: boolean) => {
+    if (memintaHapus) return;
+    setMemintaHapus(true);
+    const r = await (minta ? mintaHapusAkun() : batalMintaHapusAkun());
+    setMemintaHapus(false);
+    if (!r.ok && r.status === 401) return setMuatan({ status: "keluar" });
+    await segarkanWali();
+    setToast(r.ok ? (minta ? "Permintaan penghapusan tercatat. Belum dijadwalkan." : "Permintaan penghapusanmu dibatalkan.") : r.pesan);
   };
 
   const saklar = async (id: keyof Izin, boleh: boolean) => {
@@ -372,6 +396,31 @@ export function Profil() {
           <h2 id="judulHapus">Hapus akun</h2>
           <p className="small muted">Profil, izin, lomba, tugas, dan progres akunmu di server hilang permanen. Data di perangkat ini tidak ikut terhapus.</p>
           <div className="btn-row"><button type="button" className="btn btn--kecil btn--bahaya" id="hapusAkun" onClick={() => { setKetik(""); setHapus(true); }}>Hapus akun</button></div>
+          {wali ? (
+            <div id="permintaanHapus">
+              <h3>Permintaan penghapusan</h3>
+              {wali.deletion_requests.length === 0 ? (
+                <p className="small muted" id="hapusKosong">Belum ada permintaan penghapusan. Kalau kamu tidak ingin menghapus sendiri sekarang, kamu bisa meminta tim Ata menghapus akunmu.</p>
+              ) : (
+                <ul className="small" id="daftarHapus">
+                  {wali.deletion_requests.map((d) => (
+                    <li key={d.requested_by} data-oleh={d.requested_by}>
+                      <strong>{d.requested_by === "guardian" ? "Dari orang tua/walimu" : "Dari kamu"}</strong>
+                      {d.requested_at ? `, ${tanggal(d.requested_at)}` : ""}: permintaan tercatat, belum dijadwalkan.
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="small muted">Permintaan hanya dicatat untuk ditindaklanjuti tim Ata secara manual. Tidak ada tanggal penghapusan, dan tidak ada yang dihapus otomatis.</p>
+              <div className="btn-row">
+                {wali.deletion_requests.some((d) => d.requested_by === "student") ? (
+                  <button type="button" className="btn btn--kecil" id="batalMintaHapus" disabled={memintaHapus} onClick={() => void ubahPermintaanHapus(false)}>{memintaHapus ? "Menyimpan…" : "Batalkan permintaanku"}</button>
+                ) : (
+                  <button type="button" className="btn btn--kecil" id="mintaHapus" disabled={memintaHapus} onClick={() => void ubahPermintaanHapus(true)}>{memintaHapus ? "Menyimpan…" : "Minta tim Ata menghapus akunku"}</button>
+                )}
+              </div>
+            </div>
+          ) : null}
         </section>
       </div>
 
