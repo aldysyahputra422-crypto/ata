@@ -39,7 +39,7 @@ export default function LayarLayout({ children }: Readonly<{ children: React.Rea
               </div>
               <div className="shell">
                 <main className="views" id="views">
-                  {isDemoMode() ? <div className="demo-banner">Versi Demo, data contoh</div> : null}
+                  {isDemoMode() ? <div className="demo-banner">Demo Workspace · data sintetis, bukan data pengguna sungguhan</div> : null}
                   {children}
                 </main>
               </div>

@@ -204,7 +204,7 @@ export function Lomba() {
         <div className="demo-banner">
           {akun === "terputus"
             ? "Akun tidak bisa dihubungi. Perubahan disimpan di perangkat ini."
-            : "Versi Demo, data contoh"}
+            : "Demo Workspace · data sintetis, bukan data pengguna sungguhan"}
         </div>
       )}
       {tahap === "galat" ? (

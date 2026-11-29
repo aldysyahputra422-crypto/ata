@@ -2,6 +2,12 @@
 
 Terakhir diperbarui: 17 November 2026 · tahap **PROTOTIPE DESAIN** · kelompok 3 (Tanya Ata) selesai dibangun.
 
+## Rilis portofolio: data lomba jujur (29 November 2026)
+
+- Selesai (FR-SCN-01, FR-SCN-04): 10 lomba katalog dicek ke sumber publik pada 29 November 2026. 5 cocok dengan halaman penyelenggara (ONAT, ESDM, ID FEST, Area Creator 8, EPIC 12), 1 hanya dari listing (esai PGSD UNESA), 4 belum terverifikasi (INTERVAL, Cipta Karya, KSPI, DIGICOMP).
+- Kartu: label `AKTUAL · TERVERIFIKASI`, `AKTUAL · DARI LISTING`, `POSTER · BELUM DICEK`, atau `DATA DEMO`. Detail: banner status + tanggal cek + tautan sumber (https, tab baru). Aturan: docs/ASSUMPTIONS.md S53.
+- Belum: tidak ada pengecekan ulang otomatis; status berlaku per tanggal cek.
+
 ## Fase A: Kenalan, Profil, dan izin data per akun (23 November 2026)
 
 - Selesai (FR-ONB-01, FR-ONB-02, FR-AUTH-01, FR-AUTH-08): onboarding `/kenalan` menyimpan tiap jawaban ke `profiles` akun dan bisa dilanjutkan di perangkat lain; login Google pertama diarahkan ke sana. `/profil` di shell aplikasi membaca dan menyimpan profil akun, mengatur izin data AI per kategori (semua mati sejak awal), ekspor, keluar, dan hapus akun.

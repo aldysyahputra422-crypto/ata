@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { isDemoMode } from "@/lib/env";
 import { Masuk } from "./Masuk";
 
 export const metadata: Metadata = { title: "Masuk" };
@@ -8,7 +9,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Rec
   const { error, galat } = await searchParams;
   return (
     <section id="screen" className="view view--masuk">
-      <Masuk galatOAuth={!!error || !!galat} />
+      <Masuk galatOAuth={!!error || !!galat} demo={isDemoMode()} />
     </section>
   );
 }

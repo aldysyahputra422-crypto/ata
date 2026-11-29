@@ -6,8 +6,39 @@ import { putuskan, lepasSlot } from '../logic/radar.js';
 import { tambahHari, tanggalPanjang } from '../logic/peta.js';
 import { posterHtml, sheetSlotPenuh, sisaLabel } from './poster.js';
 import { karuselHtml, pasangKarusel } from './karusel.js';
-import { labelBiaya, labelTingkat } from '../logic/label.js';
+import { labelAsal, labelBiaya, labelTingkat, urlSumber } from '../logic/label.js';
 import { pasangParallax, tandaiSumber } from '../../shared/gerak.js';
+
+const JUDUL_ASAL = {
+  penyelenggara: 'Data aktual, terverifikasi.',
+  listing: 'Data aktual, dari listing pihak ketiga.',
+  belum: 'Belum terverifikasi.',
+};
+const KET_ASAL = {
+  penyelenggara: 'cocok dengan halaman resmi penyelenggara',
+  listing: 'hanya dikonfirmasi listing lomba pihak ketiga, belum oleh penyelenggara',
+  belum: 'belum ada sumber publik yang cocok',
+};
+const tautanSumber = (url, kelas = '') => {
+  const u = urlSumber(url);
+  return u ? `<a${kelas ? ` class="${kelas}"` : ''} href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(u.hostname)}</a>` : '';
+};
+/* Real catalogue entry: what was checked, when, against which public page. */
+function bannerAsal(l) {
+  const v = l.verifikasi || {};
+  const st = JUDUL_ASAL[v.status] ? v.status : 'belum';
+  const dicek = v.dicek ? `Dicek ${esc(tanggalPanjang(v.dicek))} ${esc(v.dicek.slice(0, 4))}: ` : '';
+  const link = tautanSumber(v.url);
+  return `<div class="banner ${st === 'belum' ? 'banner--warn' : 'lb-nyata'} lb-asal" data-asal="${st}"><span data-icon="${st === 'belum' ? 'alert' : 'shield'}"></span><span>
+    <strong>${JUDUL_ASAL[st]}</strong> <span class="lb-asal__label">${esc(labelAsal(l))}</span><br>
+    ${dicek}${KET_ASAL[st]}. ${v.catatan ? esc(v.catatan) + ' ' : ''}Asal: ${esc(l.sumber)}.
+    ${link ? `<br>Sumber: ${link}` : ''} Cek syarat di sumber resmi sebelum mendaftar.</span></div>`;
+}
+const sumberNyata = (l) => {
+  const link = tautanSumber(l.verifikasi?.url);
+  return `${esc(l.sumber)}${link ? ` · ${link}` : ' · belum ada sumber publik'}`;
+};
+
 
 let lepasParallax = () => {};
 export function pergi() { lepasParallax(); lepasParallax = () => {}; }
@@ -32,7 +63,7 @@ export function view(ctx) {
         <span class="lb-grip" aria-hidden="true"></span>
         <header><h1 class="wrap-any">${esc(l.nama)}</h1>
           <p class="lb-detail__meta"><span class="lb-detail__skor num">${c.skor}% cocok</span> · ${esc(l.cakupan)} · ${esc(labelTingkat(l.tingkat))}</p></header>
-        ${l.nyata ? `<div class="banner lb-nyata"><span data-icon="shield"></span><span><strong>Info lomba nyata.</strong> Diambil dari poster asli (${esc(l.sumber)}). Ata belum membaca juknisnya: cek tanggal, biaya, dan syarat di sumber resmi sebelum mendaftar.</span></div>` : ''}
+        ${l.nyata ? bannerAsal(l) : ''}
         ${l.simulasiLama ? '<div class="banner banner--warn"><span data-icon="alert"></span><span><strong>Ini data contoh dari simulasi lama, bukan isi postermu.</strong> Ata belum bisa membaca poster. Lepas Slot ini atau tambahkan ulang lombanya lewat isian manual.</span></div>'
           : l.perluCek ? '<div class="banner banner--warn"><span data-icon="alert"></span><span>Data ini kamu isi sendiri. Ata tidak membaca poster; cocokkan lagi tenggat, biaya, dan syarat dengan juknis resmi.</span></div>' : ''}
         <dl class="lb-petak">
@@ -45,7 +76,7 @@ export function view(ctx) {
         <section aria-labelledby="hSyarat"><h2 id="hSyarat" class="lb-sub">Syarat</h2>
           <ul class="lb-syarat">${l.syarat.map((s) => `<li><span data-icon="check"></span><span class="wrap-any">${esc(s)}</span></li>`).join('')}</ul></section>
         <a class="lb-sidang" href="/sidang?lomba=${encodeURIComponent(l.id)}"><span class="lb-petak__ikon" data-icon="gavel"></span><span><strong>Latihan Sidang Juri</strong><span class="small muted">Hadapi panel juri sebelum hari H</span></span><span data-icon="right"></span></a>
-        <p class="small muted">Sumber: ${l.simulasiLama ? 'simulasi lama (bukan data asli)' : l.unggahan ? (l.sumberUrl ? `isianmu · <a href="${esc(l.sumberUrl)}" target="_blank" rel="noopener noreferrer">${esc(new URL(l.sumberUrl).hostname)}</a>` : 'isianmu sendiri') : l.nyata ? esc(l.sumber) : 'akun penyelenggara (DATA DEMO)'}</p>
+        <p class="small muted">Sumber: ${l.simulasiLama ? 'simulasi lama (bukan data asli)' : l.unggahan ? (l.sumberUrl ? `isianmu · <a href="${esc(l.sumberUrl)}" target="_blank" rel="noopener noreferrer">${esc(new URL(l.sumberUrl).hostname)}</a>` : 'isianmu sendiri') : l.nyata ? sumberNyata(l) : 'akun penyelenggara (DATA DEMO)'}</p>
         ${karuselHtml({ aktifId: l.id, daftar: semuaLomba(), profil: PROFIL, skorCocok, posterHtml, esc })}
         <div class="lb-aksi-bawah">
           <div class="lb-aksi-bawah__harga"><strong class="num">${biaya}</strong><span class="small muted">${diSlot ? 'Sudah jadi Slot' : 'Biaya daftar'}</span></div>
