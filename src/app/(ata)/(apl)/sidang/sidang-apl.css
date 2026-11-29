@@ -1,0 +1,35 @@
+/* Production additions to the prototype Sidang Juri styles (sidang.css stays verbatim). Uses shared/ds.css tokens only. */
+.sidang-apl { display: contents; }
+.sidang-apl h1:focus { outline: none; }
+.sj-jujur p { margin: 0; }
+button.sj-link { width: 100%; font: inherit; text-align: left; cursor: pointer; }
+.sj-perangkat { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.sj-teks { min-height: 120px; resize: vertical; overflow-wrap: anywhere; }
+.sj-teks--karya { min-height: 220px; }
+.sj-contoh { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+.sj-contoh .btn { width: 100%; height: auto; min-height: 56px; padding-block: 10px; justify-content: flex-start; text-align: left; white-space: normal; flex-wrap: wrap; }
+.sj-contoh .btn[aria-pressed="true"] { border-color: var(--primary); box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 35%, transparent); }
+.sj-contoh .label-demo { margin-left: 0; }
+.sj-contoh__isi { display: flex; flex-direction: column; min-width: 0; }
+.sj-fiktif { margin: 0; }
+.sj-kriteria > :not(summary) { margin: 0 16px 12px; }
+.sj-kriteria > :last-child { margin-bottom: 16px; }
+.sj-kriteria h3 { margin-top: 4px; }
+.sj-bukti, .sj-lemah { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.sj-bukti li, .sj-lemah__butir { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sj-bukti blockquote, .sj-lemah blockquote { margin: 0; padding: 8px 12px; border-left: 3px solid var(--primary); background: var(--surface-sunken); border-radius: 0 12px 12px 0; }
+.sj-lemah__butir { padding: 12px; border: 1px solid var(--border); border-radius: 16px; }
+.sj-lemah__butir p { margin: 0; }
+.sj-lemah__head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.sj-lemah__rinci { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; margin: 0; }
+.sj-lemah__rinci dt { font-weight: 700; font-size: 13px; color: var(--text-muted); margin-top: 4px; }
+.sj-lemah__rinci dd { margin: 0; overflow-wrap: anywhere; }
+.sj-rekomendasi { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
+.sj-hasil .sj-result-hero .label-demo { margin-left: 8px; }
+@media (min-width: 900px) {
+  .sj-contoh { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sj-lemah__rinci { grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; }
+  .sj-lemah__rinci dt { margin-top: 0; }
+}
+/* sidang.css' reduced-motion rule loses to `.sj-panel-view .sj-seat` on specificity */
+@media (prefers-reduced-motion: reduce) { .sj-panel-view .sj-seat { animation: none; } }

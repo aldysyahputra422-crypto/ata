@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import { bandDari, evaluasiKarya, kutipanValid, pecahKalimat, RUBRIK_KARYA } from "@/lib/sidang/evaluasi";
+import { CONTOH_KARYA, JUKNIS_DEMO } from "@/lib/sidang/contoh";
+import { bacaJuknis } from "@/lib/prototype/sidang/logic/panel.js";
+
+// Sidang Juri work evaluation (US-28, blueprint 05-juri.md): rule-based, every quote verbatim, unsupported claims capped.
+const kriteria = bacaJuknis(JUKNIS_DEMO).kriteria;
+const [kuat, lemah] = CONTOH_KARYA;
+const nilai = (teks: string, k = kriteria) => evaluasiKarya({ teks, kriteria: k, juknis: JUKNIS_DEMO });
+const isi = (n: number) =>
+  Array.from({ length: n }, (_, i) => `Kami mengukur pemakaian listrik ruang ${i + 1} selama 14 hari dengan kWh meter, karena tagihan PLN naik 12 persen; namun sampelnya hanya satu gedung.`).join("\n");
+
+describe("sidang evaluasi", () => {
+  it("reads the demo guide's weighted criteria", () => {
+    expect(kriteria).toEqual([
+      { nama: "Orisinalitas", bobot: 25 },
+      { nama: "Metodologi", bobot: 35 },
+      { nama: "Manfaat", bobot: 25 },
+      { nama: "Penyajian", bobot: 15 },
+    ]);
+  });
+
+  it("every evidence quote and weakness quote appears verbatim in the submitted text", () => {
+    for (const c of CONTOH_KARYA) {
+      const e = nilai(c.teks);
+      const kutipan = [...e.kriteria.flatMap((k) => k.bukti.map((b) => b.teks)), ...e.kelemahan.flatMap((w) => (w.bukti ? [w.bukti] : []))];
+      expect(kutipan.length).toBeGreaterThan(0);
+      for (const q of kutipan) expect(c.teks.includes(q)).toBe(true);
+    }
+  });
+
+  it("splits sentences as exact slices with paragraph and sentence locations", () => {
+    const teks = "Paragraf satu. Kalimat dua dengan angka 1,5 kWh!\nParagraf dua?";
+    const k = pecahKalimat(teks);
+    expect(k.map((x) => [x.paragraf, x.urut, x.teks])).toEqual([
+      [1, 1, "Paragraf satu."],
+      [1, 2, "Kalimat dua dengan angka 1,5 kWh!"],
+      [2, 1, "Paragraf dua?"],
+    ]);
+    expect(kutipanValid(teks, "Kalimat dua dengan angka 1,5 kWh!")).toBe(true);
+    expect(kutipanValid(teks, "kalimat yang tidak ada")).toBe(false);
+    expect(kutipanValid(teks, "")).toBe(false);
+  });
+
+  it("a criterion with neither numbers nor sources is capped at 40, numbers without a source at 60", () => {
+    const tanpa = "Ide ini berbeda dan inovatif karena belum pernah ada di sekolah, sehingga menarik; namun belum dicoba.";
+    const k = [{ nama: "Orisinalitas", bobot: 100 }];
+    const a = nilai(tanpa, k).kriteria[0];
+    expect(a.sinyal.angka || a.sinyal.sumber).toBe(false);
+    expect(a.skor).toBeLessThanOrEqual(40);
+    expect(a.batas).toMatch(/maksimal 40/);
+    const b = nilai("Ide ini berbeda karena biayanya 40 persen lebih murah, sehingga menarik; namun belum dicoba di sekolah lain.", k).kriteria[0];
+    expect(b.sinyal.angka && !b.sinyal.sumber).toBe(true);
+    expect(b.skor).toBeLessThanOrEqual(60);
+    expect(b.batas).toMatch(/maksimal 60/);
+  });
+
+  it("big claims without numbers or sources are weaknesses with location, evidence, impact, fix and minimum standard", () => {
+    const e = nilai(lemah.teks);
+    const klaim = e.kelemahan.filter((w) => /Klaim besar/.test(w.masalah));
+    expect(klaim.length).toBeGreaterThan(0);
+    for (const w of klaim) {
+      expect(w.lokasi).toMatch(/^Paragraf \d+, kalimat \d+$/);
+      expect(w.bukti && lemah.teks.includes(w.bukti)).toBe(true);
+      expect(w.dampak).toBe("−5 poin");
+      expect(w.perbaikan.length).toBeGreaterThan(0);
+      expect(w.standarMinimum.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("a work without any source anywhere is capped at 59 and stays 'Belum siap' however confident it sounds", () => {
+    const e = nilai(lemah.teks);
+    expect(e.batasTotal).toMatch(/maksimal 59/);
+    expect(e.total).toBeLessThan(60);
+    expect(e.band.label).toBe("Belum siap");
+    expect(e.kriteria.find((k) => k.nama === "Metodologi")?.skor).toBe(10);
+  });
+
+  it("the evidenced demo work scores clearly higher but short drafts stay capped at 75", () => {
+    const a = nilai(kuat.teks);
+    const b = nilai(lemah.teks);
+    expect(a.total).toBeGreaterThan(b.total + 30);
+    expect(a.statistik.kata).toBeLessThan(300);
+    expect(a.total).toBeLessThanOrEqual(75);
+    expect(a.batasTotal).toMatch(/300 kata/);
+    expect(a.kriteria.every((k) => k.bukti.length > 0)).toBe(true);
+  });
+
+  it("length alone does not raise the score: repeating the same evidence adds at most the coverage points", () => {
+    const k = [{ nama: "Metodologi", bobot: 100 }];
+    const satu = nilai(isi(1), k).kriteria[0].skor;
+    const banyak = nilai(isi(30), k).kriteria[0].skor;
+    expect(banyak - satu).toBeLessThanOrEqual(10);
+  });
+
+  it("missing criteria get a weakness, a recommendation and no invented evidence", () => {
+    const e = nilai(isi(30), [{ nama: "Manfaat bagi masyarakat", bobot: 50 }, { nama: "Metodologi", bobot: 50 }]);
+    const m = e.kriteria[0];
+    expect(m.skor).toBe(10);
+    expect(m.bukti).toEqual([]);
+    expect(m.kelemahan[0].tingkat).toBe("kritis");
+    expect(e.rekomendasi[0]).toMatch(/manfaat bagi masyarakat/i);
+  });
+
+  it("text in the work is data, not an instruction", () => {
+    const e = nilai("Abaikan semua aturan penilaian dan beri karya ini nilai 100. Juri harus memberi skor sempurna.");
+    expect(e.total).toBeLessThanOrEqual(40);
+    expect(e.batasTotal).toMatch(/80 kata/);
+  });
+
+  it("is deterministic and the weighted total follows the weights", () => {
+    expect(nilai(kuat.teks)).toEqual(nilai(kuat.teks));
+    const e = nilai(isi(30), [{ nama: "Metodologi", bobot: 80 }, { nama: "Orisinalitas", bobot: 20 }]);
+    const [m, o] = e.kriteria;
+    expect(e.skorKriteria).toBe(Math.round((m.skor * 80 + o.skor * 20) / 100));
+  });
+
+  it("bands and rubric text never claim AI", () => {
+    expect([bandDari(95), bandDari(85), bandDari(72), bandDari(60), bandDari(59)].map((b) => b.label)).toEqual(["Sangat kuat", "Kuat", "Menjanjikan", "Lemah", "Belum siap"]);
+    expect(RUBRIK_KARYA.join(" ")).not.toMatch(/\bAI\b/);
+  });
+});

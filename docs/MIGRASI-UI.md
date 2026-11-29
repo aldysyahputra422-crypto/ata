@@ -126,7 +126,7 @@ Keputusan PO: perbaiki di prototipe dulu, lalu salin ke produksi.
   - Ada tombol "Coba lagi" pada keadaan galat (prototipe tidak punya).
   - "Buka Progres" dan "Pakai tanpa akun dulu" mengarah ke rute lama `/progres` dan `/hari-ini` sampai layar itu dimigrasikan.
   - Layar Paket: batas Slot sama di kedua sisi (Gratis 1, Pro 3). Prototipe menampilkan 2 Slot demo terpakai; produksi 0 sampai tabel Slot ada.
-  - Penanda "Belum tersedia" mengikuti audit per build: prototipe menandai panel juri dan konteks/analitik; produksi juga menandai Radar/Peta Jalan, Progres, Tanya Ata, Resep, dan Sidang Juri latihan karena layarnya belum dimigrasikan.
+  - Penanda "Belum tersedia" mengikuti audit per build: prototipe menandai panel juri dan konteks/analitik; produksi juga menandai Radar/Peta Jalan, Progres, Tanya Ata, dan Resep karena layarnya belum dimigrasikan (Sidang Juri latihan sudah ada di `/sidang`; panel Pro multi-persona/Red Team tetap belum).
 
 ### Paritas
 
@@ -376,3 +376,9 @@ Berkas di `src/lib/prototype/` berikut tidak lagi sama dengan `ata-prototype` sa
 
 - Uji: `tests/unit/prototype/contoh-hari.test.mjs` (10 tanggal: sebelum, pada, dan sesudah tenggat poster, 2027, 2028).
 - Jam uji dibekukan: `tests/unit/jam.ts` (20 November 2026) dan `tests/e2e/jam.ts` (21 November 2026; `UJI_TANGGAL=YYYY-MM-DD` memindahkan hari e2e). Katalog berisi poster nyata bertanggal tetap, jadi uji yang membaca katalog tidak lagi bergantung pada hari CI berjalan.
+
+## Sidang Juri (`/sidang`)
+
+- Markup dan kelas `sj-*` dari prototipe `sidang/ui/*.js`; CSS `src/styles/prototype/sidang/sidang.css` tidak diubah, tambahan produksi di `src/app/(ata)/(apl)/sidang/sidang-apl.css`. Logika `src/lib/prototype/sidang/` dipakai apa adanya.
+- Perbedaan yang disengaja: tanpa gerbang key/biaya AI dan tanpa mode suara (S53, S55); langkah "Juknis dan karyamu" menerima teks karya; hasil menambah evaluasi karya per kriteria (bukti, kelemahan, rekomendasi) dari `src/lib/sidang/evaluasi.ts` di atas ringkasan tanya-jawab prototipe.
+

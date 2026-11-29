@@ -314,4 +314,14 @@ Selesai dengan uji (provider tiruan, tanpa panggilan ke provider AI sungguhan):
 - Gerbang izin: Tanya Ata memakai `canProcessAi` dari FR-AUTH-07 (persetujuan wali) sebagai satu-satunya gerbang; aturan usia sementara dihapus. PR ini bertumpuk di atas PR #26.
 
 Belum: Resep, Ingatan, riwayat percakapan tersimpan (FR-CCH-09), unggah berkas, pencarian web, embedding/rerank, uji terhadap provider sungguhan dan `ata-dev` (migrasi 0009 belum diterapkan di sana). Asumsi S42–S46.
-||||||| 0650e59
+
+## Sidang Juri (`/sidang`): evaluasi karya simulasi berbasis aturan
+
+US-28, FR-CCH-03 (blueprint 05-juri.md). Selesai dengan uji, tanpa Supabase dan tanpa login (Demo Workspace):
+- Alur prototipe `sidang.html`: juknis + karya → panel 3–5 juri fiktif dari juknis (`pilihPanel`, bisa diacak) → tanya-jawab ketik dengan timer 90 detik dan desakan untuk jawaban lemah (`sesi.js`) → hasil → riwayat. Bisa juga "Lewati, nilai karya saja".
+- Evaluasi karya `src/lib/sidang/evaluasi.ts`: rubrik tertulis di layar, skor per kriteria dari kalimat karya, bobot dari juknis, kutipan bukti selalu potongan persis teks karya (diuji), kelemahan berisi lokasi, kutipan, dampak, tingkat, perbaikan, standar minimum; rekomendasi dari kelemahan terberat. Klaim tanpa angka atau sumber dibatasi (kriteria maks 40/60, karya tanpa sumber maks 59).
+- Label jujur: "Simulasi berbasis aturan, bukan AI", bukan nilai resmi penyelenggara atau juri sungguhan, juri karakter fiktif. Dua contoh karya DATA DEMO (lomba fiktif).
+- Data hanya di perangkat (`ata-demo-sidang`, `ata-demo-riwayat-sidang`), tombol hapus data. Masuk dari Tanya Ata (tab Tanya Ata tetap aktif di `/sidang`); Paket tidak lagi menandai "Sidang Juri latihan" belum tersedia.
+- Uji: `tests/unit/sidang-evaluasi.test.ts` (12), `tests/e2e/sidang.spec.ts` (4 × 2 proyek, axe + overflow tiap layar).
+
+Belum: jawaban suara (prototipe punya Web Speech), pertanyaan/penilaian lewat AI milik pengguna (sengaja tidak, lihat S53), unggah PDF karya, panel Pro multi-persona/Red Team (tetap "Belum tersedia"), riwayat ke akun. Asumsi S53–S56.
