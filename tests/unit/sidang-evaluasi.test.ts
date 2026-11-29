@@ -161,4 +161,14 @@ describe("sidang evaluasi", () => {
     expect(e.kriteria[0].kelemahan.map((w) => w.masalah)).not.toContain("Tidak ada daftar pustaka atau referensi.");
     expect(e.batasTotal ?? "").not.toMatch(/maksimal 59/);
   });
+
+  it("an empty 'Referensi:' or a Daftar Pustaka followed only by an appendix is not a source", () => {
+    const k = [{ nama: "Penyajian", bobot: 100 }];
+    const isiKarya = Array.from({ length: 12 }, () => "Kantin kami boros listrik setiap hari sehingga biayanya tinggi.").join("\n");
+    for (const ekor of ["Referensi:", "Daftar Pustaka\nLampiran\nFoto alat ukur di kantin sekolah."]) {
+      const e = nilai(`${isiKarya}\n${ekor}`, k);
+      expect(e.kriteria[0].kelemahan.map((w) => w.masalah)).toContain("Tidak ada daftar pustaka atau referensi.");
+      expect(e.batasTotal).toMatch(/maksimal 59/);
+    }
+  });
 });

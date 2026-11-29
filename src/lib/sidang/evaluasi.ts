@@ -52,15 +52,23 @@ const RE_MENGAMBANG = /\b(mungkin|kayaknya|sepertinya|pokoknya|bagus|keren|bange
 const RE_KLAIM = /\b(terbukti|sangat efektif|efektif|signifikan|terbaik|pertama di|satu-satunya|pasti|selalu|semua orang|revolusioner|sempurna|drastis|berhasil)\b/i;
 /* numbers that are measurements, not list markers ("1.", "2)") or the year of a title */
 const RE_ANGKA = /\d/;
-const RE_JUDUL = /^(judul|pendahuluan|latar belakang|rumusan masalah|tujuan|metode|metodologi|hasil|pembahasan|kesimpulan|saran|daftar pustaka|referensi|abstrak|ringkasan)\b/i;
-// a "Daftar Pustaka"/"Referensi" heading counts only when an entry follows it
+const RE_JUDUL = /^(judul|pendahuluan|latar belakang|rumusan masalah|tujuan|metode|metodologi|hasil|pembahasan|kesimpulan|saran|daftar pustaka|referensi|abstrak|ringkasan|lampiran)\b/i;
+// a "Daftar Pustaka"/"Referensi" heading counts only with entries (at least three words) before the next heading
+const RE_PUSTAKA = /^(daftar pustaka|referensi)\b\s*:?/i;
 const adaPustaka = (kalimat: Kalimat[]) => {
-  const i = kalimat.findIndex((x) => /^(daftar pustaka|referensi)\b/i.test(x.teks));
-  // entries like "Badan Bahasa. 2016. KBBI." split into short pieces, so count the words of everything after the heading
-  return i >= 0 && kalimat.slice(i + 1).filter((x) => !judulBagian(x.teks)).reduce((n, x) => n + hitungKata(x.teks), 0) >= 3;
+  const i = kalimat.findIndex((x) => RE_PUSTAKA.test(x.teks));
+  if (i < 0) return false;
+  let kata = hitungKata(kalimat[i].teks.replace(RE_PUSTAKA, ""));
+  for (const x of kalimat.slice(i + 1)) {
+    if (judulBagian(x.teks)) break;
+    kata += hitungKata(x.teks);
+  }
+  return kata >= 3;
 };
-// a heading is a bare label line: no punctuation, numbers or explanation after it (so "Metode: wawancara 12 siswa" is content)
-const judulBagian = (t: string) => RE_JUDUL.test(t) && !/[.!?:;,\d]/.test(t.trim()) && t.trim().split(/\s+/).length <= 10;
+const judulBagian = (t: string) => {
+  const u = t.trim().replace(/:$/, "");
+  return RE_JUDUL.test(u) && !/[.!?:;,\d]/.test(u) && u.split(/\s+/).length <= 10;
+};
 
 const LEKSIKON: [RegExp, string[]][] = [
   [/metod|penelitian|ilmiah|analisis|riset/i, ["metode", "survei", "sampel", "responden", "wawancara", "observasi", "uji", "eksperimen", "data", "analisis", "kuesioner", "prosedur", "langkah", "diukur", "mengukur", "pengukuran"]],
