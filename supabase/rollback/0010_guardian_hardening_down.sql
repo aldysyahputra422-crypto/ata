@@ -6,7 +6,8 @@
 --   * the deletion links guardians were given after a refusal stop working;
 --   * after it, a stale form can again save an old birth date, a correction link survives a new verification by
 --     the same guardian, and the account's own session can answer a link it holds (what 0010 closes);
---   * the purge function of 0008 exists again. It is still not scheduled by anything.
+--   * the purge function of 0008 exists again. It is still not scheduled by anything;
+--   * age_status reads the server's timezone files on every call again (slower, same answers).
 begin;
 
 drop function public.guardian_account_deletion(text, boolean, uuid);
@@ -430,5 +431,24 @@ alter table public.guardian_consents
   drop constraint guardian_consents_deletion_token_check,
   drop column deletion_token_hash,
   drop column deletion_token_expires_at;
+
+-- age_status as 0008 wrote it (reads pg_timezone_names on every call), and the table it no longer needs
+create or replace function public.age_status(p_birth_date date, p_birth_year numeric, p_timezone text, p_at timestamptz default now())
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when p_birth_date is not null then
+      case when extract(year from age(t.today, p_birth_date)) >= 18 then 'adult' else 'minor' end
+    when p_birth_year is not null then
+      case when extract(year from t.today)::numeric - p_birth_year >= 19 then 'adult' else 'minor' end
+    else 'unknown'
+  end
+  from (select (p_at at time zone coalesce(
+    (select name from pg_catalog.pg_timezone_names where name = p_timezone), 'Asia/Jakarta'))::date as today) t;
+$$;
+drop table public.timezone_names;
 
 commit;

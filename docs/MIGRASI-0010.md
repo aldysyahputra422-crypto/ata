@@ -18,6 +18,7 @@ Berkas: `supabase/migrations/0010_guardian_hardening.sql`. Rollback: `supabase/r
 | `create_guardian_consent_request` | Aturan "hanya wali yang meminta hapus yang bisa diminta lagi" membaca tabel baru |
 | `export_account_data` | Memuat `account_deletion_requests`; hash tautan penghapusan tidak ikut |
 | Fungsi baru | `record_account_deletion_request` (internal), `guardian_account_deletion` (service role, dengan token), `request_account_deletion` dan `cancel_account_deletion_request` (akun sendiri) |
+| `age_status` + tabel `timezone_names` | `age_status` (0008) membaca `pg_catalog.pg_timezone_names` pada setiap panggilan. 0010 menyalin nama zona sekali ke `timezone_names` (RLS aktif, tanpa hak untuk peran mana pun) dan `age_status` memeriksa tabel itu dulu. Nama yang tidak ada di tabel masih dicek ke katalog; yang bukan nama zona tetap jatuh ke `Asia/Jakarta`. Tanda tangan dan hak akses fungsi tidak berubah |
 | Fungsi dihapus | `purge_guardian_requested_deletions()`: tidak ada lagi kode yang menghapus akun atas permintaan wali |
 
 ## Dampak pada data yang sudah ada
@@ -27,12 +28,28 @@ Berkas: `supabase/migrations/0010_guardian_hardening.sql`. Rollback: `supabase/r
 - Karena 0008 belum pernah diterapkan di `ata-dev`, di sana tidak ada baris yang terkena langkah penyalinan.
 - Perilaku yang berubah untuk klien: mengubah tanggal lahir tanpa `if_updated_at` ditolak; tautan koreksi yang masih menunggu batal saat wali memverifikasi persetujuan.
 
+## Biaya `age_status`: sebelum dan sesudah
+
+`node scripts/ukur-age-status.mjs <kontainer>` (lokal saja), ms per panggilan, 300 panggilan per baris, diukur 29 Nov 2026:
+
+| Zona yang dikirim | PGlite 0008 | PGlite 0010 | Postgres 17.12 docker 0008 | Postgres 17.12 docker 0010 |
+|---|---|---|---|---|
+| Sah (`Asia/Jakarta`) | 14,70 | 0,05 | 9,65 | 0,02 |
+| Sah (`Pacific/Kiritimati`) | 14,83 | 0,04 | 9,64 | 0,02 |
+| Bukan nama zona (`Mars/Phobos`) | 14,68 | 14,88 | 9,80 | 9,80 |
+| `null` | 0,08 | 0,02 | 9,63 | 0,01 |
+
+Nama yang bukan zona tetap semahal dulu karena masih dicek ke katalog; `update_profile` (0007) menolak nama seperti itu sebelum tersimpan, jadi jalur ini tidak ditempuh akun biasa. Yang diukur adalah fungsi `age_status` sendiri, bukan gerbang AI secara utuh, dan bukan `ata-dev`.
+
+Kesamaan hasil diuji di `tests/backend/guardian-hardening.test.ts` ("0010 age_status: same answers as 0008…"): definisi 0008 dan 0010 dibandingkan untuk 12 zona pada saat-saat di sekitar ulang tahun ke-18, 29 Februari, pergantian tahun (akun tahun-saja), dan 11 nilai yang bukan nama zona.
+
 ## Rollback
 
 `supabase/rollback/0010_guardian_hardening_down.sql` (dijalankan manual, satu transaksi):
 
 - mengembalikan delapan fungsi persis seperti ditinggalkan 0008/0009 (termasuk fungsi purge 0008, yang tetap tidak dijadwalkan apa pun);
-- menghapus fungsi baru, tabel `account_deletion_requests`, dan dua kolom baru.
+- menghapus fungsi baru, tabel `account_deletion_requests`, dan dua kolom baru;
+- mengembalikan `age_status` versi 0008 dan menghapus tabel `timezone_names`.
 
 Konsekuensi: permintaan penghapusan yang dicatat setelah 0010 hilang (yang berasal dari 0008 masih ada di kolom lama); tautan penghapusan wali berhenti berlaku; celah yang ditutup 0010 terbuka lagi. Aplikasi yang sudah memakai 0010 (route `consent/deletion`, parameter `p_actor_id`) harus diturunkan bersamaan.
 
@@ -40,4 +57,4 @@ Uji (`tests/backend/guardian-hardening.test.ts`, "0010 migration and rollback"):
 
 ## Urutan
 
-0008 → 0009 → 0010. 0010 mendefinisikan ulang fungsi 0008 dan `export_account_data` versi 0008; 0009 tidak mengubah fungsi-fungsi itu. Nomor 0011 dipakai alur kerja lain.
+0008 → 0009 → 0010. 0010 mendefinisikan ulang fungsi 0008 dan `export_account_data` versi 0008; 0009 tidak mengubah fungsi-fungsi itu. Nomor 0011 dipakai alur kerja lain (`can_process_ai_many`, trigger `ai_credentials`); 0011 tidak mendefinisikan `age_status` maupun `timezone_names`, jadi tidak bentrok.
