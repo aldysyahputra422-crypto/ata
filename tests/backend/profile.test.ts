@@ -17,7 +17,13 @@ const admin = () => db.exec("reset role");
 type Profile = Record<string, unknown>;
 type Result = { error?: string; field?: string; profile?: Profile; done?: boolean; categories?: Record<string, boolean>; changed?: boolean };
 const call = async (sql: string, params: unknown[] = []) => (await db.query<{ r: Result }>(`select ${sql} as r`, params)).rows[0].r;
-const patch = (value: unknown) => call("public.update_profile($1::jsonb)", [JSON.stringify(value)]);
+// a birth date goes with the profile version that was last read (0010), the way the screens send it
+const patch = async (value: unknown) => {
+  const seen = value && typeof value === "object" && !Array.isArray(value) && "birth_date" in value
+    ? (await db.query<{ v: string }>("select to_jsonb(updated_at) #>> '{}' as v from public.profiles where user_id = auth.uid()")).rows[0]?.v
+    : undefined;
+  return call("public.update_profile($1::jsonb)", [JSON.stringify(seen ? { ...(value as object), if_updated_at: seen } : value)]);
+};
 const allow = (category: string, allowed: boolean) => call("public.set_ai_permission($1, $2)", [category, allowed]);
 const required = { display_name: "Raka", jenjang: "Kuliah D3–S1", birth_date: "2005-03-01" };
 

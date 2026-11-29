@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Ikon } from "../../../_layar/Ikon";
-import { jawabWali, KATEGORI_IZIN, lihatTautanWali, tanggal, tanggalLahir, tarikWali, type TautanWali } from "../../../_layar/akun";
+import { hapusLewatWali, jawabWali, KATEGORI_IZIN, lihatTautanWali, tanggal, tanggalLahir, tarikWali, type TautanWali } from "../../../_layar/akun";
 
 type Muatan =
   | { status: "memuat" }
@@ -11,11 +11,13 @@ type Muatan =
   | { status: "galat"; pesan: string }
   | { status: "siap"; token: string; t: TautanWali }
   | { status: "disetujui"; tautanCabut: string }
-  | { status: "ditolak"; hapus?: boolean; koreksi?: boolean }
+  | { status: "milik-sendiri"; pesan: string }
+  | { status: "ditolak"; hapus?: boolean; koreksi?: boolean; tautanHapus?: string }
+  | { status: "hapus"; hasil: "recorded" | "cancelled" }
   | { status: "dikoreksi" }
   | { status: "dicabut" };
 
-const TOKEN = /^#[tc]=([A-Za-z0-9_-]{43})$/;
+const TOKEN = /^#[tch]=([A-Za-z0-9_-]{43})$/;
 
 /** Guardian-facing confirmation and withdrawal (FR-AUTH-07). Uses the prototype's onboarding markup and classes. */
 export function Wali() {
@@ -37,6 +39,8 @@ export function Wali() {
     setMuatan({ status: "memuat" });
     const r = await lihatTautanWali(token);
     if (r.ok) return setMuatan({ status: "siap", token, t: r.data });
+    // the account the link is about is refused by the server, whatever this page would show
+    if (r.status === 403 && r.kode === "self_confirmation") return setMuatan({ status: "milik-sendiri", pesan: r.pesan });
     setMuatan(r.status === 404 || r.status === 422 ? { status: "tidak-berlaku" } : { status: "galat", pesan: r.pesan });
   }, []);
   useEffect(() => {
@@ -53,7 +57,7 @@ export function Wali() {
     requestAnimationFrame(() => judul.current?.focus());
   };
 
-  const jalankan = async <T,>(aksi: () => Promise<{ ok: true; data: T } | { ok: false; pesan: string; status?: number }>, selesai: (data: T) => Muatan) => {
+  const jalankan = async <T,>(aksi: () => Promise<{ ok: true; data: T } | { ok: false; pesan: string; status?: number; kode?: string }>, selesai: (data: T) => Muatan) => {
     if (kunci.current) return;
     kunci.current = true;
     setSibuk(true);
@@ -62,7 +66,8 @@ export function Wali() {
     kunci.current = false;
     setSibuk(false);
     if (r.ok) return akhiri(selesai(r.data));
-    if (r.status === 404) return akhiri({ status: "tidak-berlaku" });
+    if (r.status === 404 && r.kode !== "not_found") return akhiri({ status: "tidak-berlaku" });
+    if (r.status === 403 && r.kode === "self_confirmation") return setMuatan({ status: "milik-sendiri", pesan: r.pesan });
     setGalat(r.pesan);
   };
 
@@ -89,6 +94,28 @@ export function Wali() {
             ? "Halaman ini untuk orang tua/wali. Buka tautan lengkap yang dikirim Ata ke email Anda."
             : "Tautan ini sudah dipakai, kedaluwarsa, atau dibatalkan. Tidak ada yang berubah. Minta anak Anda mengirim permintaan baru dari aplikasi Ata."}
         </p>
+      </div>
+    );
+  }
+  if (muatan.status === "milik-sendiri") {
+    return (
+      <div className="onboard" id="tautanSendiri">
+        <h1 ref={judul} tabIndex={-1}>Tautan ini untuk orang tua/wali</h1>
+        <p className="lede">{muatan.pesan}</p>
+        <p className="small muted">Tidak ada yang berubah, dan percobaan ini tercatat. Tautan tetap berlaku untuk orang tua/walimu.</p>
+      </div>
+    );
+  }
+  if (muatan.status === "hapus") {
+    return (
+      <div className="onboard" id="hasilHapus">
+        <h1 ref={judul} tabIndex={-1}>{muatan.hasil === "recorded" ? "Permintaan penghapusan tercatat" : "Permintaan penghapusan dibatalkan"}</h1>
+        <p className="lede">
+          {muatan.hasil === "recorded"
+            ? "Permintaan Anda tercatat dan belum dijadwalkan: tim Ata menindaklanjutinya secara manual, dan tidak ada data yang dihapus otomatis. Anak Anda melihat permintaan ini di halaman Profil."
+            : "Permintaan Anda dibatalkan dan pembatalannya tercatat. Tidak ada data yang dihapus."}
+        </p>
+        <p className="small muted">Tautan yang sama masih bisa dibuka untuk melihat status permintaan atau mengubahnya, sampai masa berlakunya habis.</p>
       </div>
     );
   }
@@ -130,9 +157,19 @@ export function Wali() {
         {muatan.status === "ditolak" && !muatan.koreksi ? (
           <p className="small" id="infoHapus">
             {muatan.hapus
-              ? "Permintaan Anda untuk menghapus akun dan data anak Anda tercatat. Penghapusan dijadwalkan tujuh hari dari sekarang dan anak Anda diberi tahu di aplikasi. Bila sebelum itu Anda menyetujui permintaan baru darinya, penghapusan dibatalkan."
+              ? "Permintaan Anda untuk menghapus akun dan data anak Anda tercatat dan belum dijadwalkan: tim Ata menindaklanjutinya secara manual, dan tidak ada data yang dihapus otomatis. Anak Anda melihat permintaan ini di aplikasi. Bila Anda kemudian menyetujui permintaan baru darinya, permintaan penghapusan ini dibatalkan."
               : "Data akun anak Anda tidak dihapus otomatis. Ia bisa menghapus akunnya sendiri dari halaman Profil kapan saja."}
           </p>
+        ) : null}
+        {muatan.status === "ditolak" && muatan.tautanHapus ? (
+          <div className="card">
+            <h2>{muatan.hapus ? "Simpan tautan permintaan penghapusan" : "Ingin meminta penghapusan nanti?"}</h2>
+            <p className="small">Tautan ini hanya ditampilkan sekali dan berlaku 30 hari. Dengan membukanya, Anda bisa {muatan.hapus ? "melihat status permintaan penghapusan atau membatalkannya" : "meminta akun anak Anda dihapus, lalu melihat status permintaan itu"}, tanpa akun.</p>
+            <div className="field">
+              <label htmlFor="tautanHapus">Tautan permintaan penghapusan</label>
+              <input className="input" id="tautanHapus" readOnly value={muatan.tautanHapus} onFocus={(e) => e.target.select()} />
+            </div>
+          </div>
         ) : null}
       </div>
     );
@@ -145,6 +182,34 @@ export function Wali() {
       {KATEGORI_IZIN.filter((k) => t.scope.includes(k.id)).map((k) => <li key={k.id}><strong>{k.nama}:</strong> {k.isi}</li>)}
     </ul>
   );
+
+  if (t.kind === "deletion") {
+    const terbuka = t.deletion_request?.status === "recorded";
+    return (
+      <div className="onboard" id="permintaanHapus">
+        <span className="eyebrow">Untuk orang tua/wali</span>
+        <h1 ref={judul} tabIndex={-1}>Penghapusan akun {anak}</h1>
+        <p className="lede">Anda menolak permintaan persetujuan dari {anak}. Fitur AI Ata tidak memproses datanya. Dari sini Anda bisa meminta akunnya beserta seluruh datanya di Ata dihapus.</p>
+        <div className="card" id="statusHapus">
+          <h2>Status permintaan</h2>
+          <p className="small">
+            {terbuka
+              ? `Permintaan penghapusan tercatat${t.deletion_request?.requested_at ? ` pada ${tanggal(t.deletion_request.requested_at)}` : ""}, belum dijadwalkan. Tim Ata menindaklanjutinya secara manual; tidak ada data yang dihapus otomatis.`
+              : t.deletion_request?.status === "cancelled"
+                ? "Permintaan sebelumnya sudah dibatalkan. Tidak ada permintaan penghapusan yang terbuka."
+                : "Belum ada permintaan penghapusan."}
+          </p>
+          <p className="small muted" id="batasVerifikasi">Tautan ini hanya menunjukkan bahwa Anda dapat membuka email yang dituju. Ata tidak memeriksa identitas Anda atau hubungan hukum Anda dengan {anak}; karena itu permintaan ini ditinjau tim Ata sebelum ada yang dihapus.</p>
+        </div>
+        <span className="galat" role="alert" hidden={!galat}>{galat}</span>
+        <div className="btn-row">
+          {terbuka
+            ? <button type="button" className="btn" id="batalHapus" disabled={sibuk} onClick={() => void jalankan(() => hapusLewatWali(token, "cancel"), () => ({ status: "hapus", hasil: "cancelled" }))}>{sibuk ? "Menyimpan…" : "Batalkan permintaan"}</button>
+            : <button type="button" className="btn btn--bahaya" id="mintaHapus" disabled={sibuk} onClick={() => void jalankan(() => hapusLewatWali(token, "request"), () => ({ status: "hapus", hasil: "recorded" }))}>{sibuk ? "Menyimpan…" : "Minta akun dihapus"}</button>}
+        </div>
+      </div>
+    );
+  }
 
   if (t.kind === "withdraw") {
     return (
@@ -225,10 +290,10 @@ export function Wali() {
           <input type="checkbox" id="hapusData" checked={hapus} onChange={(e) => setHapus(e.target.checked)} />{" "}
           Saya juga meminta akun {anak} beserta seluruh datanya di Ata dihapus.
         </label>
-        <p className="small muted">Penghapusan tidak langsung: dijadwalkan tujuh hari dari sekarang, {anak} diberi tahu di aplikasi, dan dibatalkan bila Anda menyetujui permintaan baru sebelum itu. Tanpa centang ini, tidak ada data yang dihapus otomatis.</p>
+        <p className="small muted">Permintaan penghapusan hanya dicatat dan belum dijadwalkan: tim Ata menindaklanjutinya secara manual, {anak} melihatnya di aplikasi, dan permintaan itu batal bila Anda kemudian menyetujui permintaan baru. Tanpa centang ini pun Anda mendapat tautan untuk memintanya nanti. Tidak ada data yang dihapus otomatis.</p>
         <span className="galat" role="alert" hidden={!galat}>{galat}</span>
         <div className="btn-row">
-          <button type="button" className="btn btn--bahaya" id="yaTolak" disabled={sibuk} onClick={() => void jalankan(() => jawabWali(token, { approve: false, request_deletion: hapus }), (d) => ({ status: "ditolak", hapus: d.status === "declined" && d.deletion_requested === true }))}>{sibuk ? "Menyimpan…" : "Ya, tolak"}</button>
+          <button type="button" className="btn btn--bahaya" id="yaTolak" disabled={sibuk} onClick={() => void jalankan(() => jawabWali(token, { approve: false, request_deletion: hapus }), (d) => ({ status: "ditolak", hapus: d.status === "declined" && d.deletion_requested === true, ...(d.status === "declined" && d.deletion_token ? { tautanHapus: `${window.location.origin}${window.location.pathname}#h=${d.deletion_token}` } : {}) }))}>{sibuk ? "Menyimpan…" : "Ya, tolak"}</button>
           <button type="button" className="btn btn--ghost" disabled={sibuk} onClick={() => { setGalat(null); setMenolak(false); }}>Kembali</button>
         </div>
       </div>

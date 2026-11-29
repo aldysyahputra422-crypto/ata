@@ -64,7 +64,10 @@ function born(years: number) {
   return d.toISOString().slice(0, 10);
 }
 const profile = (birth_date: string) => ({ display_name: "Raka", jenjang: "SMA/SMK", birth_date });
-const patch = (value: unknown) => call("public.update_profile($1::jsonb)", [JSON.stringify(value)]);
+// 0010: a birth date is saved with the profile version that was last read, the way the screens send it
+const patch = async (value: object) => call("public.update_profile($1::jsonb)", [JSON.stringify("birth_date" in value
+  ? { ...value, if_updated_at: (await db.query<{ v: string }>("select to_jsonb(updated_at) #>> '{}' as v from public.profiles where user_id = auth.uid()")).rows[0]?.v }
+  : value)]);
 const allow = async (user: string, category: string) => { await as(user); return call("public.set_ai_permission($1, true)", [category]); };
 async function request(user: string, token: string) {
   await server();

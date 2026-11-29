@@ -155,12 +155,12 @@ export function PersetujuanWali({ p, kecil, onUbah, onKeluar }: {
 
   const pesanGalat = <p className="galat" id="galatWali" role="alert">{galat?.pesan ?? ""}</p>;
 
-  const hapusDiminta = p.deletion_due_at ? (
+  const hapusDiminta = p.deletion_requests.some((d) => d.requested_by === "guardian") ? (
     <div className="error" id="hapusDiminta" role="alert">
       <Ikon nama="alert" />
       <div>
         <strong>Walimu meminta akun ini dihapus</strong>
-        <p>Akun dan seluruh datamu dijadwalkan dihapus setelah {tanggal(p.deletion_due_at)}. Unduh datamu dari halaman Profil bila perlu. Permintaan baru hanya bisa dikirim ke email wali yang sama; bila walimu berubah pikiran dan menyetujuinya sebelum tanggal itu, penghapusan dibatalkan.</p>
+        <p>Permintaan itu tercatat dan belum dijadwalkan: tim Ata menindaklanjutinya secara manual, dan tidak ada yang dihapus otomatis. Unduh datamu dari halaman Profil bila perlu. Permintaan baru hanya bisa dikirim ke email wali yang sama; bila walimu berubah pikiran dan menyetujuinya, permintaan penghapusan itu dibatalkan.</p>
       </div>
     </div>
   ) : null;

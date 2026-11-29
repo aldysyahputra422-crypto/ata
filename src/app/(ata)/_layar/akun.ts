@@ -73,7 +73,14 @@ export type Profil = {
 };
 export type UbahProfil = Partial<Omit<Profil, "onboarding_done" | "updated_at" | "birth_year">>;
 export const bacaProfil = () => panggil<{ profile: Profil }>("/api/v1/profile");
-export const simpanProfil = (ubah: UbahProfil) => panggil<{ profile: Profil }>("/api/v1/profile", json("PATCH", ubah));
+/**
+ * `versi` is the `updated_at` of the profile the change was made from. The server refuses the save (409
+ * stale_profile) when the profile has changed since, and never changes a birth date without it (FR-AUTH-07).
+ */
+export const simpanProfil = (ubah: UbahProfil, versi?: string) =>
+  panggil<{ profile: Profil }>("/api/v1/profile", json("PATCH", versi ? { ...ubah, if_updated_at: versi } : ubah));
+/** The save was made from a profile that has changed since: read it again before anything else. */
+export const profilBasi = (r: Hasil<unknown>) => !r.ok && r.status === 409 && (r.kode === "stale_profile" || r.kode === "version_required");
 export const selesaikanOnboarding = () => panggil<{ done: true }>("/api/v1/profile/onboarding/complete", json("POST"));
 
 /** Data categories AI features may read (FR-AUTH-09). All off until the account turns one on. */
@@ -106,8 +113,8 @@ export type Persetujuan = {
   corrections_left: number;
   /** an open correction waiting for the guardian's confirmation */
   correction: { birth_date: string | null; guardian_name: string | null; contact_masked: string | null; expires_at: string | null } | null;
-  /** set when a guardian who declined asked for the account to be deleted */
-  deletion_due_at: string | null;
+  /** open requests to delete the account. Recorded for the team and traceable; nothing is scheduled, so no date. */
+  deletion_requests: { requested_by: "guardian" | "student"; status: "recorded"; requested_at: string | null }[];
   guardian_name: string | null;
   contact_masked: string | null;
   version: string | null;
@@ -123,11 +130,16 @@ export const cabutPersetujuan = () => panggil<{ status: "revoked" }>("/api/v1/co
 /** A birth date correction from under 18 to adult: it applies only when the guardian confirms it by email. */
 export const mintaKoreksiLahir = (birth_date: string, guardian_name: string, guardian_email: string) =>
   panggil<{ status: "pending" }>("/api/v1/consent/birth-date", json("POST", { birth_date, guardian_name, guardian_email }));
+/** The account asks the team to delete it: recorded and shown in Profil, not scheduled. */
+export const mintaHapusAkun = () => panggil<{ status: "recorded" }>("/api/v1/consent/deletion", json("POST"));
+export const batalMintaHapusAkun = () => panggil<{ status: "cancelled" }>("/api/v1/consent/deletion", json("DELETE"));
 export const batalKoreksiLahir = () => panggil<{ status: "cancelled" }>("/api/v1/consent/birth-date", json("DELETE"));
 
 /** What a guardian's link opens (no account involved): the token is the only credential. */
 export type TautanWali = {
-  kind: "confirm" | "withdraw" | "correction";
+  kind: "confirm" | "withdraw" | "correction" | "deletion";
+  /** kind deletion: the guardian's own request, if one was made */
+  deletion_request?: { status: "recorded" | "cancelled"; requested_at: string | null } | null;
   /** kind correction: the date the guardian is asked to confirm */
   birth_date: string | null;
   student_name: string | null;
@@ -139,8 +151,11 @@ export type TautanWali = {
 };
 export const lihatTautanWali = (token: string) => panggil<TautanWali>("/api/v1/consent/guardian/lookup", json("POST", { token }));
 export const jawabWali = (token: string, jawaban: { approve: true; verifier_name: string; is_guardian: true } | { approve: false; request_deletion?: boolean }) =>
-  panggil<{ status: "verified"; withdraw_token: string } | { status: "corrected" } | { status: "declined"; deletion_requested?: boolean }>(
+  panggil<{ status: "verified"; withdraw_token: string } | { status: "corrected" } | { status: "declined"; deletion_requested?: boolean; deletion_token?: string | null }>(
     "/api/v1/consent/guardian/confirm", json("POST", { token, ...jawaban }));
+/** With the link kept after a refusal: ask for the account's deletion, or take that request back. */
+export const hapusLewatWali = (token: string, action: "request" | "cancel") =>
+  panggil<{ status: "recorded" | "cancelled" }>("/api/v1/consent/guardian/deletion", json("POST", { token, action }));
 export const tarikWali = (token: string) => panggil<{ status: "revoked" }>("/api/v1/consent/guardian/withdraw", json("POST", { token }));
 
 export const TAHUN_LAHIR_MIN = 1940;
