@@ -127,4 +127,23 @@ describe("sidang evaluasi", () => {
     expect(m.bukti.map((b) => b.teks)).toEqual(["Hasil survei terhadap 120 siswa selama 14 hari menunjukkan 64 persen makan di kantin, karena jam istirahat pendek; namun sampelnya satu sekolah."]);
     expect(m.skor).toBeGreaterThan(10);
   });
+
+  it("a short work without any source gets the source cap, not the length cap", () => {
+    const k = [{ nama: "Manfaat", bobot: 100 }];
+    const kalimat = "Manfaatnya besar karena koperasi hemat 95 ribu rupiah per bulan, sehingga harga makanan turun 10 persen; namun biaya perawatan belum dihitung.";
+    const e = nilai(Array.from({ length: 6 }, () => kalimat).join("\n"), k);
+    expect(e.statistik.kata).toBeGreaterThanOrEqual(80);
+    expect(e.statistik.kata).toBeLessThan(300);
+    expect(e.skorKriteria).toBeGreaterThan(59);
+    expect(e.total).toBe(59);
+    expect(e.batasTotal).toMatch(/maksimal 59/);
+  });
+
+  it("an empty Daftar Pustaka heading is not a source", () => {
+    const teks = `${isi(3).replaceAll("kWh meter", "alat ukur").replaceAll("Kami mengukur", "Kami menghitung")}\nDaftar Pustaka`;
+    const tanpaEntri = nilai(teks.replaceAll("tagihan PLN", "biaya"));
+    expect(tanpaEntri.kriteria.find((k) => k.nama === "Penyajian")?.kelemahan.map((w) => w.masalah)).toContain("Tidak ada daftar pustaka atau referensi.");
+    const denganEntri = nilai(`${teks}\nPLN. (2024). Penetapan tarif tenaga listrik.`);
+    expect(denganEntri.kriteria.find((k) => k.nama === "Penyajian")?.kelemahan.map((w) => w.masalah)).not.toContain("Tidak ada daftar pustaka atau referensi.");
+  });
 });

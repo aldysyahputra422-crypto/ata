@@ -53,6 +53,11 @@ const RE_KLAIM = /\b(terbukti|sangat efektif|efektif|signifikan|terbaik|pertama 
 /* numbers that are measurements, not list markers ("1.", "2)") or the year of a title */
 const RE_ANGKA = /\d/;
 const RE_JUDUL = /^(judul|pendahuluan|latar belakang|rumusan masalah|tujuan|metode|metodologi|hasil|pembahasan|kesimpulan|saran|daftar pustaka|referensi|abstrak|ringkasan)\b/i;
+// a "Daftar Pustaka"/"Referensi" heading counts only when an entry follows it
+const adaPustaka = (kalimat: Kalimat[]) => {
+  const i = kalimat.findIndex((x) => /^(daftar pustaka|referensi)\b/i.test(x.teks));
+  return i >= 0 && kalimat.slice(i + 1).some((x) => !judulBagian(x.teks) && hitungKata(x.teks) >= 3);
+};
 const judulBagian = (t: string) => RE_JUDUL.test(t) && !/[.!?]$/.test(t.trim()) && t.trim().split(/\s+/).length <= 6;
 
 const LEKSIKON: [RegExp, string[]][] = [
@@ -200,7 +205,7 @@ function nilaiIsi(k: Kriteria, kalimat: Kalimat[], juknis: string): HasilKriteri
 function nilaiPenyajian(k: Kriteria, teks: string, kalimat: Kalimat[]): HasilKriteria {
   const paragraf = teks.split(/\n+/).filter((p) => p.trim()).length;
   const judul = kalimat.filter((x) => judulBagian(x.teks));
-  const pustaka = kalimat.find((x) => /^(daftar pustaka|referensi)\b/i.test(x.teks));
+  const pustaka = adaPustaka(kalimat);
   const kata = hitungKata(teks);
   const rataKata = kalimat.length ? kata / kalimat.length : kata;
   const kelemahan: Kelemahan[] = [];
@@ -239,16 +244,15 @@ export function evaluasiKarya({ teks, kriteria, juknis = "" }: { teks: string; k
   const kata = hitungKata(bersih);
   let batasTotal: string | null = null;
   let total = skorKriteria;
-  if (kata < 80) {
-    batasTotal = "Karya di bawah 80 kata: skor akhir maksimal 40";
-    total = Math.min(40, total);
-  } else if (kata < 300 && total > 75) {
-    batasTotal = "Karya di bawah 300 kata: bukti belum cukup untuk skor di atas 75";
-    total = 75;
-  }
-  if (!batasTotal && !kalimat.some((x) => RE_SUMBER.test(x.teks))) {
-    batasTotal = "Tidak ada satu pun sumber atau metode di seluruh karya: skor akhir maksimal 59";
-    total = Math.min(59, total);
+  const batasan: [boolean, number, string][] = [
+    [kata < 80, 40, "Karya di bawah 80 kata: skor akhir maksimal 40"],
+    [!kalimat.some((x) => !judulBagian(x.teks) && RE_SUMBER.test(x.teks)) && !adaPustaka(kalimat), 59, "Tidak ada satu pun sumber atau metode di seluruh karya: skor akhir maksimal 59"],
+    [kata < 300 && total > 75, 75, "Karya di bawah 300 kata: bukti belum cukup untuk skor di atas 75"],
+  ];
+  const ketat = batasan.filter(([berlaku]) => berlaku).sort((a, b) => a[1] - b[1])[0];
+  if (ketat) {
+    batasTotal = ketat[2];
+    total = Math.min(ketat[1], total);
   }
   const kelemahan = hasil
     .flatMap((h) => h.kelemahan.map((w) => ({ w, bobot: h.bobot })))
