@@ -1,5 +1,5 @@
 // The same measurement as run.sh, in PGlite (the in-process Postgres the test suite uses). One connection, so it
-// gives the time of one check only, not capacity. Usage: node scripts/bench-ai-gate/pglite.mjs
+// gives the time of one check only, not capacity. Usage: [SKIP=0010] node scripts/bench-ai-gate/pglite.mjs
 import { readFileSync, readdirSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 
@@ -9,7 +9,11 @@ const db = new PGlite();
 // setup.sql fills auth tables that the migrations' triggers turn into profiles, so the stub schema comes first.
 const [stub, accounts] = readFileSync(new URL("setup.sql", here), "utf8").split(/(?=^insert into auth\.users)/m);
 await db.exec(stub);
-for (const file of readdirSync(migrations).sort()) await db.exec(readFileSync(new URL(file, migrations), "utf8"));
+// SKIP=0010 leaves a migration out, to compare the gate with and without it (0011 does not need 0010).
+const skip = (process.env.SKIP ?? "").split(",").filter(Boolean);
+for (const file of readdirSync(migrations).sort()) {
+  if (!skip.some((prefix) => file.startsWith(prefix))) await db.exec(readFileSync(new URL(file, migrations), "utf8"));
+}
 await db.exec(accounts);
 await db.exec(readFileSync(new URL("data.sql", here), "utf8"));
 
