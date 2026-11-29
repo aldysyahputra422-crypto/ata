@@ -166,6 +166,11 @@ test.describe("sidang juri", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.route("**/api/v1/me", (route) => route.fulfill({ json: out }));
     await page.route("**/api/v1/user-competitions", (route) => route.fulfill({ json: { items: [], plan: "free", slot_limit: 1 } }));
+    await page.addInitScript(() => {
+      if (sessionStorage.getItem("sj-uji")) return;
+      sessionStorage.setItem("sj-uji", "1");
+      localStorage.setItem("ata-demo-sidang", JSON.stringify({ langkah: "siapkan", lomba: "Lomba lain", juknisTeks: "Juknis lomba lain", karya: "Karya untuk lomba lain.", contohId: null, seed: 1, sesi: null }));
+    });
     await page.goto("/lomba#lomba-detail");
     const detail = page.locator('#screen[data-layar="lomba-detail"]');
     await expect(detail).toBeVisible();
@@ -178,7 +183,10 @@ test.describe("sidang juri", () => {
     await expect(page).toHaveURL(/\/sidang$/);
     await expect(page.getByRole("heading", { name: "Juknis dan karyamu" })).toBeVisible();
     await expect(page.getByLabel("Nama lomba")).toHaveValue(nama);
+    await expect(page.getByLabel(/Teks karya/)).toHaveValue("");
     expect(page.context().pages()).toHaveLength(1);
+    await page.reload();
+    await expect(page.getByLabel("Nama lomba")).toHaveValue(nama);
     await periksa(page);
   });
 
@@ -199,5 +207,9 @@ test.describe("sidang juri", () => {
     expect(simpan.karya).toBe("Draf baru saya yang belum pernah disidangkan.");
     expect(simpan.sesi.karya).not.toBe(simpan.karya);
     expect(simpan.sesi.contohId).toBeTruthy();
+    await page.getByRole("button", { name: "Akhiri" }).click();
+    await page.getByRole("button", { name: "Lihat hasil" }).click();
+    await page.getByRole("button", { name: "Ubah karya" }).click();
+    await expect(page.getByLabel(/Teks karya/)).toHaveValue(simpan.sesi.karya);
   });
 });
