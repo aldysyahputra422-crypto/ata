@@ -1,7 +1,7 @@
 # Ata: studi kasus portofolio
 
 > Status dokumen: rilis portofolio (Track A), cabang `devin/1795960000-portfolio-rilis`.
-> URL demo: _diisi setelah deploy Vercel pertama_ · Semua data di demo adalah **data sintetis**.
+> URL demo: https://ata-portfolio-nu.vercel.app · Semua data di demo adalah **data sintetis**.
 
 ## Ringkasan
 Ata adalah asisten lomba (Personal Competition Agent) untuk pelajar SMA/SMK dan mahasiswa di Indonesia, dibuat oleh Sobat Ambis.
@@ -29,7 +29,7 @@ Pelajar SMA/SMK/MA dan mahasiswa D3–S1 yang ikut lomba karya tulis, bisnis, po
 ## Status fitur (jujur)
 | Kategori | Fitur |
 |---|---|
-| **Berjalan di Demo Workspace** (teruji lokal di build demo; uji lewat URL publik menunggu deployment) | Hari Ini; Lomba: Radar, Tersimpan, Detail, Slot, Peta Jalan, tambah lomba manual, kata kunci pencarian siap pakai; katalog berlabel `AKTUAL · TERVERIFIKASI`, `AKTUAL · DARI LISTING`, `POSTER · BELUM DICEK`, atau `DATA DEMO` dengan tautan sumber dan tanggal cek; lomba lewat tenggat tampil "Ditutup"; Progres (centang tugas, XP, reset data demo); Profil tanpa akun; penyusun prompt Tanya Ata (salin); Sidang Juri (`/sidang`); navigasi HP dan desktop; tema terang/gelap; gerak dikurangi |
+| **Berjalan di Demo Workspace** (teruji lewat URL publik 30 Nov 2026) | Hari Ini; Lomba: Radar, Tersimpan, Detail, Slot, Peta Jalan, tambah lomba manual, kata kunci pencarian siap pakai; katalog berlabel `AKTUAL · TERVERIFIKASI`, `AKTUAL · DARI LISTING`, `POSTER · BELUM DICEK`, atau `DATA DEMO` dengan tautan sumber dan tanggal cek; lomba lewat tenggat tampil "Ditutup"; Progres (centang tugas, XP, reset data demo); Profil tanpa akun; penyusun prompt Tanya Ata (salin); Sidang Juri (`/sidang`); navigasi HP dan desktop; tema terang/gelap; gerak dikurangi |
 | **Ada di kode, belum terintegrasi di deployment mana pun** | Login Google, profil dan progres per akun, Slot per akun, izin data AI per kategori, persetujuan wali (FR-AUTH-07, migrasi 0008), sambungan provider AI BYOK terenkripsi (migrasi 0009). Migrasi 0008 dan 0009 belum diterapkan di `ata-dev`, jadi fitur ini baru teruji dengan database lokal dan API tiruan |
 | **Butuh kredensial eksternal** | Login Google (Supabase + Google OAuth), email persetujuan wali (Resend + domain pengirim), jawaban AI sungguhan (API key milik pengguna) |
 | **Belum ada di kode** | Pencarian lomba otomatis dengan key pencarian milik pengguna (Radar hanya menyusun kata kunci), membaca poster otomatis (OCR), Handoff Pack |
@@ -97,8 +97,9 @@ Next.js 15.5 (App Router), React 19.1, TypeScript 5.9 strict, Zod 4, Supabase (P
 | Build `DEMO_MODE=true` tanpa variabel Supabase dan tanpa key AI | Lulus |
 | Browser build demo (390 dan 1280 px, terang/gelap) | Sidang Juri, Lomba, `/api/health`: tanpa galat konsol atau HTTP 4xx/5xx |
 | Migrasi 0008–0009 (di cabang ini) | Dry-run di salinan database terisolasi: terapkan, rollback, terapkan ulang identik |
+| Verifikasi URL publik (Playwright, 30 Nov 2026) | 9 rute × 4 konfigurasi (390/1280 px, terang/gelap): 36/36 HTTP 200, 0 galat konsol, 0 request ke Supabase/provider AI/email/analitik; tombol Coba Demo Workspace masuk ke Hari Ini; Sidang Juri menampilkan form langkah 1 dan tombol Hapus data |
 
-Belum diuji: deployment Vercel dan URL publik, provider AI sungguhan, email sungguhan, login Google di luar localhost.
+Belum diuji: provider AI sungguhan, email sungguhan, login Google di luar localhost.
 
 ## Keamanan
 - Tidak ada rahasia di repo atau bundel klien (dipindai); rahasia hanya di variabel lingkungan.
