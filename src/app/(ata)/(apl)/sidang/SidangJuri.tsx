@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import "@/styles/prototype/shared/states.css";
 import "@/styles/prototype/sidang/sidang.css";
 import "./sidang-apl.css";
@@ -435,6 +435,23 @@ function PanelJuri({ draf, juknis, panel, ke, acak, mulai }: { draf: Draf; jukni
   );
 }
 
+// Web Speech API (browser built-in, S56). Minimal local types: lib.dom has no SpeechRecognition constructor.
+type Pengenal = {
+  lang: string; interimResults: boolean; continuous: boolean;
+  onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start: () => void; stop: () => void;
+};
+type PembuatPengenal = new () => Pengenal;
+const pembuatPengenal = (): PembuatPengenal | null => {
+  const w = window as unknown as { SpeechRecognition?: PembuatPengenal; webkitSpeechRecognition?: PembuatPengenal };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+};
+const tanpaLangganan = () => () => {};
+// the chosen answer mode outlives one question (Sidang is remounted per question)
+let pakaiSuara = false;
+
 function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: string, detik: number) => void; akhiri: () => void; toast: (t: string) => void }) {
   const t = sesi.tanyaJawab[sesi.giliran];
   const j = sesi.panel.juri.find((x: Juri) => x.id === t.juriId) as Juri;
@@ -443,6 +460,55 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
   const [galat, setGalat] = useState<string | null>(null);
   const [st, setSt] = useState(() => statusWaktu(0));
   const mulai = useRef(Date.now());
+  // the voice button only exists where the browser can do it; false on the server and on first paint
+  const adaSuara = useSyncExternalStore(tanpaLangganan, () => pembuatPengenal() !== null, () => false);
+  const [suara, setSuara] = useState(pakaiSuara);
+  const [rekam, setRekam] = useState(false);
+  const [micGalat, setMicGalat] = useState<string | null>(null);
+  const rec = useRef<Pengenal | null>(null);
+  const mic = adaSuara && suara;
+  const stopMic = () => {
+    const r = rec.current;
+    rec.current = null;
+    if (r) try { r.stop(); } catch { /* already stopped */ }
+    setRekam(false);
+  };
+  useEffect(() => () => {
+    const r = rec.current;
+    rec.current = null;
+    if (r) try { r.stop(); } catch { /* already stopped */ }
+  }, []);
+  const gagalMic = (why: string) => {
+    rec.current = null;
+    setRekam(false);
+    pakaiSuara = false;
+    setSuara(false);
+    setMicGalat(why);
+  };
+  const tekanMic = () => {
+    if (rec.current) return stopMic();
+    const SR = pembuatPengenal();
+    if (!SR) return gagalMic("Browser ini tidak mendukung pengenalan suara.");
+    let r: Pengenal;
+    try { r = new SR(); } catch { return gagalMic("Mikrofon tidak tersedia."); }
+    r.lang = "id-ID"; r.interimResults = true; r.continuous = true;
+    const awal = teks ? teks + " " : "";
+    r.onresult = (e) => {
+      if (rec.current !== r) return;
+      setTeks(awal + Array.from(e.results, (x) => x[0].transcript).join(" "));
+      setGalat(null);
+    };
+    r.onerror = (e) => {
+      if (rec.current !== r) return;
+      if (e.error === "no-speech" || e.error === "aborted") return;
+      gagalMic(e.error === "not-allowed" || e.error === "service-not-allowed" ? "Izin mikrofon ditolak." : "Mikrofon tidak tersedia.");
+    };
+    r.onend = () => { if (rec.current === r) { rec.current = null; setRekam(false); } };
+    rec.current = r;
+    setRekam(true);
+    setMicGalat(null);
+    try { r.start(); } catch { gagalMic("Mikrofon tidak tersedia."); }
+  };
   useEffect(() => {
     let tingkat = "aman";
     const id = setInterval(() => {
@@ -459,7 +525,7 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
   return (
     <section className="view sj-hearing">
       <div className="sj-hearing__top">
-        <button type="button" className="back" onClick={akhiri}><Ikon nama="close" />Akhiri</button>
+        <button type="button" className="back" onClick={() => { stopMic(); akhiri(); }}><Ikon nama="close" />Akhiri</button>
         <span className="pill num">Pertanyaan {sesi.giliran + 1} dari {total}</span>
         <span className="sj-timer" role="timer" aria-label="Sisa waktu menjawab" data-tingkat={st.tingkat}><Ikon nama="clock" /><b className="num">{st.label}</b></span>
       </div>
@@ -475,14 +541,31 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
         <h1 className="sj-ask__q" tabIndex={-1}>{t.tanya}</h1>
       </article>
       <div className="sj-answer card">
+        <div aria-live="polite">
+          {micGalat && <div className="banner banner--warn"><Ikon nama="mic-off" /><span>{micGalat} Jawab dengan mengetik.</span></div>}
+        </div>
+        {mic && (
+          <div className={"sj-voice" + (rekam ? " is-live" : "")}>
+            <button type="button" className="sj-mic" aria-pressed={rekam} onClick={tekanMic}><Ikon nama="mic" /><span className="sr-only">{rekam ? "Berhenti bicara" : "Mulai bicara"}</span></button>
+            <div className="sj-wave" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
+            <p className="small muted">Ketuk mikrofon, jawab dengan suara, ketuk lagi untuk berhenti.</p>
+            <p className="small muted">Suara diubah jadi teks oleh browsermu, bukan oleh Ata. Sebagian browser mengirim audionya ke layanan pembuat browser.</p>
+          </div>
+        )}
         <div className="field">
-          <label htmlFor="sj-jawab">Jawabanmu</label>
-          <textarea id="sj-jawab" className="input sj-answer__text" value={teks} aria-invalid={galat ? true : undefined} aria-describedby={galat ? "sj-jawab-galat" : undefined} onChange={(e) => { setTeks(e.target.value); setGalat(null); }} placeholder="Ketik jawabanmu. Sertakan angka, sumbernya, alasan, dan keterbatasannya." />
+          <label htmlFor="sj-jawab">{mic ? "Transkrip jawabanmu" : "Jawabanmu"}</label>
+          <textarea id="sj-jawab" className="input sj-answer__text" value={teks} aria-invalid={galat ? true : undefined} aria-describedby={galat ? "sj-jawab-galat" : undefined} onChange={(e) => { setTeks(e.target.value); setGalat(null); }} placeholder={mic ? "Transkrip muncul di sini, bisa kamu rapikan." : "Ketik jawabanmu. Sertakan angka, sumbernya, alasan, dan keterbatasannya."} />
           {galat && <p className="field__error" id="sj-jawab-galat" role="alert">{galat}</p>}
         </div>
         <div className="btn-row">
+          {adaSuara && (
+            <button type="button" className="btn" onClick={() => { stopMic(); setMicGalat(null); pakaiSuara = !mic; setSuara(!mic); }}>
+              <Ikon nama={mic ? "keyboard" : "mic"} />{mic ? "Ketik saja" : "Pakai suara"}
+            </button>
+          )}
           <button type="button" className="btn btn--primary" onClick={() => {
             if (!teks.trim()) return setGalat("Tulis jawabanmu dulu.");
+            stopMic();
             kirim(teks.trim(), (Date.now() - mulai.current) / 1000);
           }}><Ikon nama="send" />Kirim jawaban</button>
         </div>
