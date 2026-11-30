@@ -254,6 +254,7 @@ test.describe("sidang juri", () => {
     await expect(kolom).toHaveValue("Karena data survei 120 siswa menunjukkan 64 persen");
     // while dictating the field is read-only, so a correction cannot be overwritten by the next result
     await expect(kolom).not.toBeEditable();
+    await expect(page.getByRole("button", { name: "Kirim jawaban" })).toBeDisabled();
     await mic.click();
     await expect(mic).toHaveAttribute("aria-pressed", "false");
     await expect(kolom).toHaveValue("Karena data survei 120 siswa menunjukkan 64 persen memilih kantin");

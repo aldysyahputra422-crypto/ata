@@ -549,7 +549,7 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
           <div className={"sj-voice" + (rekam ? " is-live" : "")}>
             <button type="button" className="sj-mic" aria-pressed={rekam} onClick={tekanMic}><Ikon nama="mic" /><span className="sr-only">{rekam ? "Berhenti bicara" : "Mulai bicara"}</span></button>
             <div className="sj-wave" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
-            <p className="small muted">Ketuk mikrofon, jawab dengan suara, ketuk lagi untuk berhenti. Transkrip bisa dirapikan setelah berhenti.</p>
+            <p className="small muted">Ketuk mikrofon, jawab dengan suara, ketuk lagi untuk berhenti. Transkrip bisa dirapikan dan dikirim setelah berhenti.</p>
             <p className="small muted">Suara diubah jadi teks oleh browsermu, bukan oleh Ata. Sebagian browser mengirim audionya ke layanan pembuat browser.</p>
           </div>
         )}
@@ -564,7 +564,7 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
               <Ikon nama={mic ? "keyboard" : "mic"} />{mic ? "Ketik saja" : "Pakai suara"}
             </button>
           )}
-          <button type="button" className="btn btn--primary" onClick={() => {
+          <button type="button" className="btn btn--primary" disabled={rekam} onClick={() => {
             if (!teks.trim()) return setGalat("Tulis jawabanmu dulu.");
             stopMic();
             kirim(teks.trim(), (Date.now() - mulai.current) / 1000);
