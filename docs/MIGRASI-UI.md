@@ -389,3 +389,12 @@ Berkas di `src/lib/prototype/` berikut tidak lagi sama dengan `ata-prototype` sa
 - `/styleguide`: 0 piksel beda, 0 kegagalan kontras di 390/1280, terang/gelap.
 - Masuk, Paket, Hari Ini, Lomba: piksel beda di atas toleransi, 0 kegagalan kontras di kedua sisi. Perbedaannya isi, bukan CSS atau tata letak: teks banner dan tombol Demo Workspace, keterangan Google nonaktif di demo, data sintetis bertanggal relatif (Hari Ini menghitung tugas lain dari prototipe), katalog terverifikasi dan teks Radar tanpa backend pencarian (S53, S58). Screenshot sisi-banding diperiksa manual.
 - Target paritas layar tidak bisa 0 piksel di build demo karena prototipe tidak punya mode Demo Workspace.
+
+## Profil demo di perangkat (Demo Workspace, 30 November 2026)
+
+- Berkas baru: \`src/app/(ata)/(apl)/profil/ProfilPerangkat.tsx\`, \`src/app/(ata)/(apl)/profil/perangkat.ts\`. Diubah: \`Profil.tsx\` (belum masuk + \`DEMO_MODE\` merender profil perangkat; tanpa \`DEMO_MODE\` tetap kartu "Kamu belum masuk"), \`hari-ini/data.ts\` (\`namaDemo\` dari profil perangkat, contoh "Raka").
+- Markup dan kelas sama dengan form Profil akun (\`setelan\`, \`card\`, \`field\`, \`pilih\`, \`label-demo\`); tidak ada CSS baru. Prototipe tidak punya layar profil, jadi tidak ada pembanding paritas.
+- Disimpan di \`localStorage\` kunci \`ata.profil-perangkat\`; tidak ada request ke \`/api/v1/profile\`. Izin data AI, persetujuan wali, ekspor, dan hapus akun tidak ditampilkan; kartu "Butuh akun, belum aktif di demo" menyebutnya.
+- Uji: \`tests/e2e/profil.spec.ts\` (simpan, validasi nama, muat ulang, sapaan Hari Ini, kembalikan ke contoh, tanpa request ke API profil, axe) di 390 dan 1280 px. Screenshot 390/1280 terang/gelap diperiksa: 0 galat konsol, tanpa overflow horizontal.
+- \`pnpm visual:parity\`: \`/styleguide\` tetap 0 piksel beda; layar lain sama dengan catatan paritas rilis portofolio.
+

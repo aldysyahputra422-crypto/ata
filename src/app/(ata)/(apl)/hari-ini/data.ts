@@ -7,7 +7,7 @@ import { bacaBersama, batasKini, dengarBersama, resetBersama, slotRingkas, tugas
 import { saranBerikut } from "@/lib/prototype/app/logic/saran.js";
 import { LOMBA_NYATA } from "@/lib/prototype/lomba/data/lomba.js";
 import { isiKertas } from "@/lib/prototype/shared/folder.js";
-import { PROFIL } from "@/lib/prototype/tanya/data/profil.js";
+import { namaPerangkat } from "../profil/perangkat";
 import { daftarTugas, pesanSlotLebih, ringkasSlot } from "@/lib/prototype/shared/logic/bersama.js";
 import { LOMBA } from "@/lib/prototype/lomba/data/lomba.js";
 import { denganSisaHari, sisaHari } from "@/lib/prototype/shared/logic/tenggat.js";
@@ -68,7 +68,7 @@ export function bacaHariIni(batas?: number, paket?: Paket): DataHariIni {
   }));
   return {
     hariIni,
-    namaDemo: PROFIL.nama,
+    namaDemo: namaPerangkat(),
     tugas,
     slot,
     telat: tugasTelat(tugas, hariIni).length,

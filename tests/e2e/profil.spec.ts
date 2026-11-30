@@ -226,9 +226,10 @@ test.describe("profil", () => {
     await page.unrouteAll();
     await akun(page, { masuk: false });
     await page.reload();
-    await expect(page.getByRole("heading", { name: "Kamu belum masuk" })).toBeVisible();
+    // the e2e build is the Demo Workspace: signed out shows the device-only profile, never account data
+    await expect(page.getByRole("heading", { name: "Profil di perangkat ini" })).toBeVisible();
     await expect(page.getByRole("switch")).toHaveCount(0);
-    await expect(page.locator("form")).toHaveCount(0);
+    await expect(page.locator("#ekspor, #hapusAkun, #keluar")).toHaveCount(0);
     await page.unrouteAll();
     let gagal: number | undefined = 503;
     await akun(page, { profil: lengkap, gagal: () => gagal });
@@ -266,4 +267,32 @@ test.describe("profil", () => {
     await expect(page.getByRole("heading", { name: "Siapa nama panggilanmu?" })).toBeVisible();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
+
+  test("Demo Workspace: device profile saves locally, greets on Hari Ini, resets to the sample, sends nothing", async ({ page }) => {
+    await akun(page, { masuk: false });
+    const keServer: string[] = [];
+    page.on("request", (r) => { if (["PATCH", "POST", "PUT"].includes(r.method())) keServer.push(r.url()); });
+    await page.goto("/profil");
+    await expect(page.locator(".card__kepala .label-demo")).toHaveText("DATA DEMO");
+    await expect(page.getByLabel("Nama panggilan")).toHaveValue("Raka");
+    await page.getByLabel("Nama panggilan").fill("A");
+    await page.getByRole("button", { name: "Simpan di perangkat ini" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Nama panggilan" })).toBeVisible();
+    await page.getByLabel("Nama panggilan").fill("Aldy");
+    await page.getByRole("button", { name: "Esai", exact: true }).click();
+    await page.getByRole("button", { name: "Simpan di perangkat ini" }).click();
+    await expect(page.getByText("Profil tersimpan di perangkat ini.")).toBeVisible();
+    await expect(page.getByText("Tersimpan lokal")).toBeVisible();
+    await page.reload();
+    await expect(page.getByLabel("Nama panggilan")).toHaveValue("Aldy");
+    await expect(page.getByRole("button", { name: "Esai", exact: true })).toHaveAttribute("aria-pressed", "false");
+    await page.goto("/hari-ini");
+    await expect(page.getByRole("heading", { name: "Selamat pagi, Aldy" })).toBeVisible();
+    await page.goto("/profil");
+    await page.getByRole("button", { name: "Kembalikan ke contoh" }).click();
+    await expect(page.getByLabel("Nama panggilan")).toHaveValue("Raka");
+    expect(keServer.filter((u) => u.includes("/api/v1/profile"))).toEqual([]);
+    expect(await new AxeBuilder({ page }).analyze().then((r) => r.violations.filter((v) => v.impact === "critical" || v.impact === "serious"))).toEqual([]);
+  });
 });
+

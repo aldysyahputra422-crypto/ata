@@ -17,6 +17,8 @@ import { keIsian, periksaIsian, selisih, type Isian } from "../../_layar/profil"
 import { pakaiLingkup } from "../../_layar/lingkup";
 import { JENJANG, MINAT, TARGET } from "@/lib/prototype/masuk/data/onboarding.js";
 import { MINAT_MAKS } from "@/lib/prototype/masuk/logic/onboarding.js";
+import { useDemo } from "../Cangkang";
+import { ProfilPerangkat } from "./ProfilPerangkat";
 
 const ZONA = [
   { id: "Asia/Jakarta", nama: "WIB (Jakarta)" },
@@ -40,6 +42,7 @@ type Muatan =
  */
 export function Profil() {
   const router = useRouter();
+  const demo = useDemo();
   const [muatan, setMuatan] = useState<Muatan>({ status: "memuat" });
   const [f, setF] = useState<Isian | null>(null);
   const [galat, setGalat] = useState<{ bidang?: string; pesan: string } | null>(null);
@@ -89,6 +92,7 @@ export function Profil() {
       </>
     );
   }
+  if (muatan.status === "keluar" && demo) return <>{kepala}<ProfilPerangkat /></>;
   if (muatan.status === "keluar") {
     return (
       <>
