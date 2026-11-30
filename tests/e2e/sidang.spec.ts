@@ -225,7 +225,8 @@ test.describe("sidang juri", () => {
           this.onresult?.({ results: [[{ transcript: "data survei 120 siswa menunjukkan 64 persen" }]] });
         }, 50);
       }
-      stop() { setTimeout(() => this.onend?.(), 0); }
+      // like a real browser: the last words arrive after stop(), just before onend
+      stop() { setTimeout(() => { this.onresult?.({ results: [[{ transcript: "data survei 120 siswa menunjukkan 64 persen memilih kantin" }]] }); this.onend?.(); }, 50); }
     }
     Object.assign(window, { SpeechRecognition: Palsu, webkitSpeechRecognition: Palsu });
   };
@@ -251,8 +252,13 @@ test.describe("sidang juri", () => {
     await expect(page.locator(".sj-voice")).toHaveClass(/is-live/);
     const kolom = page.getByLabel("Transkrip jawabanmu");
     await expect(kolom).toHaveValue("Karena data survei 120 siswa menunjukkan 64 persen");
+    // while dictating the field is read-only, so a correction cannot be overwritten by the next result
+    await expect(kolom).not.toBeEditable();
+    await expect(page.getByRole("button", { name: "Kirim jawaban" })).toBeDisabled();
     await mic.click();
     await expect(mic).toHaveAttribute("aria-pressed", "false");
+    await expect(kolom).toHaveValue("Karena data survei 120 siswa menunjukkan 64 persen memilih kantin");
+    await expect(kolom).toBeEditable();
     await kolom.fill(KUAT);
     await page.getByRole("button", { name: "Kirim jawaban" }).click();
     await expect(page.locator(".sj-hearing .pill")).toHaveText("Pertanyaan 2 dari 8");

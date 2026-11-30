@@ -486,7 +486,8 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
     setMicGalat(why);
   };
   const tekanMic = () => {
-    if (rec.current) return stopMic();
+    // a user stop keeps the handlers: the browser still delivers the final result before onend
+    if (rec.current) { try { rec.current.stop(); } catch { stopMic(); } return; }
     const SR = pembuatPengenal();
     if (!SR) return gagalMic("Browser ini tidak mendukung pengenalan suara.");
     let r: Pengenal;
@@ -548,13 +549,13 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
           <div className={"sj-voice" + (rekam ? " is-live" : "")}>
             <button type="button" className="sj-mic" aria-pressed={rekam} onClick={tekanMic}><Ikon nama="mic" /><span className="sr-only">{rekam ? "Berhenti bicara" : "Mulai bicara"}</span></button>
             <div className="sj-wave" aria-hidden="true"><i /><i /><i /><i /><i /><i /><i /></div>
-            <p className="small muted">Ketuk mikrofon, jawab dengan suara, ketuk lagi untuk berhenti.</p>
+            <p className="small muted">Ketuk mikrofon, jawab dengan suara, ketuk lagi untuk berhenti. Transkrip bisa dirapikan dan dikirim setelah berhenti.</p>
             <p className="small muted">Suara diubah jadi teks oleh browsermu, bukan oleh Ata. Sebagian browser mengirim audionya ke layanan pembuat browser.</p>
           </div>
         )}
         <div className="field">
           <label htmlFor="sj-jawab">{mic ? "Transkrip jawabanmu" : "Jawabanmu"}</label>
-          <textarea id="sj-jawab" className="input sj-answer__text" value={teks} aria-invalid={galat ? true : undefined} aria-describedby={galat ? "sj-jawab-galat" : undefined} onChange={(e) => { setTeks(e.target.value); setGalat(null); }} placeholder={mic ? "Transkrip muncul di sini, bisa kamu rapikan." : "Ketik jawabanmu. Sertakan angka, sumbernya, alasan, dan keterbatasannya."} />
+          <textarea id="sj-jawab" className="input sj-answer__text" value={teks} readOnly={rekam} aria-invalid={galat ? true : undefined} aria-describedby={galat ? "sj-jawab-galat" : undefined} onChange={(e) => { setTeks(e.target.value); setGalat(null); }} placeholder={mic ? "Transkrip muncul di sini, bisa kamu rapikan." : "Ketik jawabanmu. Sertakan angka, sumbernya, alasan, dan keterbatasannya."} />
           {galat && <p className="field__error" id="sj-jawab-galat" role="alert">{galat}</p>}
         </div>
         <div className="btn-row">
@@ -563,7 +564,7 @@ function Sidang({ sesi, kirim, akhiri, toast }: { sesi: Sesi; kirim: (teks: stri
               <Ikon nama={mic ? "keyboard" : "mic"} />{mic ? "Ketik saja" : "Pakai suara"}
             </button>
           )}
-          <button type="button" className="btn btn--primary" onClick={() => {
+          <button type="button" className="btn btn--primary" disabled={rekam} onClick={() => {
             if (!teks.trim()) return setGalat("Tulis jawabanmu dulu.");
             stopMic();
             kirim(teks.trim(), (Date.now() - mulai.current) / 1000);
