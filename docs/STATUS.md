@@ -330,4 +330,4 @@ US-28, FR-CCH-03 (blueprint 05-juri.md). Selesai dengan uji, tanpa Supabase dan 
 - Data hanya di perangkat (`ata-demo-sidang`, `ata-demo-riwayat-sidang`), tombol hapus data. Masuk dari Tanya Ata (tab Tanya Ata tetap aktif di `/sidang`) dan dari "Latihan Sidang Juri" di Detail lomba (`/sidang?lomba=<id>` mengisi nama lomba, tab yang sama); Paket tidak lagi menandai "Sidang Juri latihan" belum tersedia.
 - Uji: `tests/unit/sidang-evaluasi.test.ts` (20), `tests/e2e/sidang.spec.ts` (6 × 2 proyek, axe + overflow tiap layar, cek kontras hasil terang/gelap).
 
-Belum: jawaban suara (prototipe punya Web Speech), pertanyaan/penilaian lewat AI milik pengguna (sengaja tidak, lihat S54), unggah PDF karya, panel Pro multi-persona/Red Team (tetap "Belum tersedia"), riwayat ke akun. Asumsi S54–S57.
+Jawaban suara: Web Speech bawaan browser, hanya di browser yang mendukung (S56); pengenalan suara nyata belum diuji otomatis. Belum: pertanyaan/penilaian lewat AI milik pengguna (sengaja tidak, lihat S54), unggah PDF karya, panel Pro multi-persona/Red Team (tetap "Belum tersedia"), riwayat ke akun. Asumsi S54–S57.

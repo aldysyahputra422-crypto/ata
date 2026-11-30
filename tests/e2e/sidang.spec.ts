@@ -213,4 +213,74 @@ test.describe("sidang juri", () => {
     await page.getByRole("button", { name: "Ubah karya" }).click();
     await expect(page.getByLabel(/Teks karya/)).toHaveValue(simpan.sesi.karya);
   });
+
+  // Voice answers (S56): the browser's own speech recognition, faked here because CI browsers have no microphone.
+  const palsu = (galat: string | null) => {
+    class Palsu {
+      lang = ""; interimResults = false; continuous = false;
+      onresult: ((e: unknown) => void) | null = null; onerror: ((e: unknown) => void) | null = null; onend: (() => void) | null = null;
+      start() {
+        setTimeout(() => {
+          if (galat) { this.onerror?.({ error: galat }); this.onend?.(); return; }
+          this.onresult?.({ results: [[{ transcript: "data survei 120 siswa menunjukkan 64 persen" }]] });
+        }, 50);
+      }
+      stop() { setTimeout(() => this.onend?.(), 0); }
+    }
+    Object.assign(window, { SpeechRecognition: Palsu, webkitSpeechRecognition: Palsu });
+  };
+  const keSidang = async (page: Page) => {
+    await open(page);
+    await pakaiContoh(page, /Panel surya mini/);
+    await page.getByRole("button", { name: "Mulai tanya-jawab" }).click();
+    await expect(page.locator(".sj-hearing .pill")).toHaveText("Pertanyaan 1 dari 8");
+  };
+
+  test("voice answer: transcript lands in the editable field, mode survives the next question", async ({ page }) => {
+    await page.addInitScript(palsu, null);
+    await keSidang(page);
+    await expect(page.locator(".sj-voice")).toHaveCount(0);
+    await page.getByLabel("Jawabanmu").fill("Karena");
+    await page.getByRole("button", { name: "Pakai suara" }).click();
+    const mic = page.locator(".sj-mic");
+    await expect(mic).toHaveAttribute("aria-pressed", "false");
+    await expect(page.locator(".sj-voice")).toContainText("oleh browsermu, bukan oleh Ata");
+    await periksa(page);
+    await mic.click();
+    await expect(mic).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator(".sj-voice")).toHaveClass(/is-live/);
+    const kolom = page.getByLabel("Transkrip jawabanmu");
+    await expect(kolom).toHaveValue("Karena data survei 120 siswa menunjukkan 64 persen");
+    await mic.click();
+    await expect(mic).toHaveAttribute("aria-pressed", "false");
+    await kolom.fill(KUAT);
+    await page.getByRole("button", { name: "Kirim jawaban" }).click();
+    await expect(page.locator(".sj-hearing .pill")).toHaveText("Pertanyaan 2 dari 8");
+    await expect(page.locator(".sj-mic")).toBeVisible();
+    await page.getByRole("button", { name: "Ketik saja" }).click();
+    await expect(page.locator(".sj-voice")).toHaveCount(0);
+    await expect(page.getByLabel("Jawabanmu")).toBeVisible();
+  });
+
+  test("voice answer: no voice button where the browser has no speech recognition", async ({ page }) => {
+    await page.addInitScript(() => { Object.assign(window, { SpeechRecognition: undefined, webkitSpeechRecognition: undefined }); });
+    await keSidang(page);
+    await expect(page.getByRole("button", { name: "Pakai suara" })).toHaveCount(0);
+    await page.getByLabel("Jawabanmu").fill(KUAT);
+    await page.getByRole("button", { name: "Kirim jawaban" }).click();
+    await expect(page.locator(".sj-hearing .pill")).toHaveText("Pertanyaan 2 dari 8");
+  });
+
+  test("voice answer: denied microphone falls back to typing with a notice", async ({ page }) => {
+    await page.addInitScript(palsu, "not-allowed");
+    await keSidang(page);
+    await page.getByRole("button", { name: "Pakai suara" }).click();
+    await page.locator(".sj-mic").click();
+    await expect(page.locator(".sj-answer .banner--warn")).toHaveText("Izin mikrofon ditolak. Jawab dengan mengetik.");
+    await expect(page.locator(".sj-voice")).toHaveCount(0);
+    await periksa(page);
+    await page.getByLabel("Jawabanmu").fill(KUAT);
+    await page.getByRole("button", { name: "Kirim jawaban" }).click();
+    await expect(page.locator(".sj-hearing .pill")).toHaveText("Pertanyaan 2 dari 8");
+  });
 });
