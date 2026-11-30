@@ -28,6 +28,8 @@ button.sj-link { width: 100%; font: inherit; text-align: left; cursor: pointer; 
 .sj-hasil .sj-result-hero .label-demo { margin-left: 8px; }
 /* the prototype colours this eyebrow --on-hero (for the peach hero gradient), but the card is --surface: unreadable in gelap */
 .sj-hasil .sj-result-hero .eyebrow { color: var(--text-muted); }
+/* same for the start hero: --on-hero on --surface-sunken is ~1.1:1 in gelap */
+.sj-hero .sj-hero__band, .sj-hero .sj-hero__band :is(.eyebrow, h1, p) { color: var(--text); }
 @media (min-width: 900px) {
   .sj-contoh { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .sj-lemah__rinci { grid-template-columns: max-content minmax(0, 1fr); column-gap: 12px; }

@@ -137,6 +137,7 @@ test.describe("sidang juri", () => {
 
   test("confident claims without numbers or sources stay capped", async ({ page }) => {
     await open(page, "?tema=gelap");
+    for (const r of await kontras(page, ".sj-hero__band :is(.eyebrow, h1, p)")) expect(r).toBeGreaterThanOrEqual(4.5);
     await pakaiContoh(page, /Draf penuh klaim tanpa bukti/);
     await page.getByRole("button", { name: "Lewati, nilai karya saja" }).click();
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Skor karya 25 dari 100 · Belum siap/);
